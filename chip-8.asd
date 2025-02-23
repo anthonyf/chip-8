@@ -1,0 +1,21 @@
+(defsystem "chip-8"
+  :version "0.0.1"
+  :author ""
+  :license ""
+  :depends-on ()
+  :components ((:module "src"
+                :components
+                ((:file "main"))))
+  :description ""
+  :in-order-to ((test-op (test-op "chip-8/tests"))))
+
+(defsystem "chip-8/tests"
+  :author ""
+  :license ""
+  :depends-on ("chip-8"
+               "rove")
+  :components ((:module "tests"
+                :components
+                ((:file "main"))))
+  :description "Test system for chip-8"
+  :perform (test-op (op c) (symbol-call :rove :run c)))
