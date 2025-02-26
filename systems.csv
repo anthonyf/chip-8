@@ -1,0 +1,16 @@
+sdl2, ghcr.io/ocicl/sdl2@sha256:925406e016daf3641d027b5377b17fa74c371a7c2d878ad742f28e191e686657, cl-sdl2-20240808-e2c6235/sdl2.asd
+sketch, ghcr.io/ocicl/sketch@sha256:e3debe1dc75d90c5d8978d6adbdeb8bba8f3d7388aef8c408e648c7be50c8886, sketch-2017-11/sketch.asd
+sketch-examples, ghcr.io/ocicl/sketch@sha256:e3debe1dc75d90c5d8978d6adbdeb8bba8f3d7388aef8c408e648c7be50c8886, sketch-2017-11/sketch-examples.asd
+trivial-main-thread, ghcr.io/ocicl/trivial-main-thread@sha256:e74a922b36b1f2dfb12bbe85f3b11dac87411b6f95150653a954fe5594271598, trivial-main-thread-20250209-19f6c40/trivial-main-thread.asd
+sdl2-ttf, ghcr.io/ocicl/sdl2-ttf@sha256:1068e283e9b50da69ed23b60d9357d67588f965417465e054e13a3b1d9b6f0dc, cl-sdl2-ttf-20240503-90b0fcb/sdl2-ttf.asd
+sdl2-ttf-examples, ghcr.io/ocicl/sdl2-ttf@sha256:1068e283e9b50da69ed23b60d9357d67588f965417465e054e13a3b1d9b6f0dc, cl-sdl2-ttf-20240503-90b0fcb/sdl2-ttf-examples.asd
+str.test, ghcr.io/ocicl/str@sha256:96063e730a9ca9fb3ee732b44ebd6308ccc5f5f54714dbedb26bf58c0dd6ec33, cl-str-20241213-c7e057b/str.test.asd
+str, ghcr.io/ocicl/str@sha256:96063e730a9ca9fb3ee732b44ebd6308ccc5f5f54714dbedb26bf58c0dd6ec33, cl-str-20241213-c7e057b/str.asd
+cl-unicode, ghcr.io/ocicl/cl-unicode@sha256:d98f12c1271fb3c1812a27d64dfbe95b0bc5bcfd545b71b8101874e61270b120, cl-unicode-20240503-07e7ff5/cl-unicode.asd
+cl-change-case, ghcr.io/ocicl/cl-change-case@sha256:63b6a033f762d6dc5d365ce49f2a2c691677f2ec1375ebe4226d13b19a29dc7c, cl-change-case-0.2.1/cl-change-case.asd
+alexandria, ghcr.io/ocicl/alexandria@sha256:e433c2e076ed3bcf8641b97b00192680db2201d305efac9293539dee88c7fbf7, alexandria-20240503-8514d8e/alexandria.asd
+serapeum, ghcr.io/ocicl/serapeum@sha256:ae57e8002eed2c93130c5d5e9595ab69b241841ca2a66b600f4d017cad000650, serapeum-20250220-76fde88/serapeum.asd
+cl-charms, ghcr.io/ocicl/cl-charms@sha256:2299a71c56c0c55b1965891b874b0b739d6f3f41c72d3d5d76d3a1e62b525c42, cl-charms-20241231-9a8dd87/cl-charms.asd
+cl-charms-timer, ghcr.io/ocicl/cl-charms@sha256:2299a71c56c0c55b1965891b874b0b739d6f3f41c72d3d5d76d3a1e62b525c42, cl-charms-20241231-9a8dd87/cl-charms-timer.asd
+cl-charms-paint, ghcr.io/ocicl/cl-charms@sha256:2299a71c56c0c55b1965891b874b0b739d6f3f41c72d3d5d76d3a1e62b525c42, cl-charms-20241231-9a8dd87/cl-charms-paint.asd
+cl-charms-marquee, ghcr.io/ocicl/cl-charms@sha256:2299a71c56c0c55b1965891b874b0b739d6f3f41c72d3d5d76d3a1e62b525c42, cl-charms-20241231-9a8dd87/cl-charms-marquee.asd

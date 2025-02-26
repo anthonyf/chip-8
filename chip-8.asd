@@ -2,10 +2,15 @@
   :version "0.0.1"
   :author ""
   :license ""
-  :depends-on ()
+  :depends-on (#:sdl2
+	       #:alexandria
+	       #:serapeum)
+  :serial t
   :components ((:module "src"
                 :components
-                ((:file "main"))))
+                ((:file "utils")
+		 (:file "display")
+		 (:file "main"))))
   :description ""
   :in-order-to ((test-op (test-op "chip-8/tests"))))
 
