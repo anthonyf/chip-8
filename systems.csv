@@ -1,4 +1,4 @@
-sdl2, ghcr.io/ocicl/sdl2@sha256:925406e016daf3641d027b5377b17fa74c371a7c2d878ad742f28e191e686657, cl-sdl2-20240808-e2c6235/sdl2.asd
+sdl2, ghcr.io/ocicl/sdl2@sha256:869178d53e1bfc63cc34d77f8fafa3b6f5e58394d2c4950441543c6cec2a70b9, cl-sdl2-20250308-11c3f81/sdl2.asd
 sketch, ghcr.io/ocicl/sketch@sha256:e3debe1dc75d90c5d8978d6adbdeb8bba8f3d7388aef8c408e648c7be50c8886, sketch-2017-11/sketch.asd
 sketch-examples, ghcr.io/ocicl/sketch@sha256:e3debe1dc75d90c5d8978d6adbdeb8bba8f3d7388aef8c408e648c7be50c8886, sketch-2017-11/sketch-examples.asd
 trivial-main-thread, ghcr.io/ocicl/trivial-main-thread@sha256:e74a922b36b1f2dfb12bbe85f3b11dac87411b6f95150653a954fe5594271598, trivial-main-thread-20250209-19f6c40/trivial-main-thread.asd
@@ -15,3 +15,8 @@ cl-charms-timer, ghcr.io/ocicl/cl-charms@sha256:2299a71c56c0c55b1965891b874b0b73
 cl-charms-paint, ghcr.io/ocicl/cl-charms@sha256:2299a71c56c0c55b1965891b874b0b739d6f3f41c72d3d5d76d3a1e62b525c42, cl-charms-20241231-9a8dd87/cl-charms-paint.asd
 cl-charms-marquee, ghcr.io/ocicl/cl-charms@sha256:2299a71c56c0c55b1965891b874b0b739d6f3f41c72d3d5d76d3a1e62b525c42, cl-charms-20241231-9a8dd87/cl-charms-marquee.asd
 rove, ghcr.io/ocicl/rove@sha256:00abe687aae34c84f8fc4666be48172abf22599b372444196e31c5cda07e031d, rove-20250218-9868028/rove.asd
+asdf-package-system, ghcr.io/ocicl/asdf-package-system@sha256:dfacc260786f4e9e2aa13a797a7b326b58e08ea5db778421a9985b9c67362df1, asdf-package-system-20240503-61776f2/asdf-package-system.asd
+string-case, ghcr.io/ocicl/string-case@sha256:9db2d4160b76ce1ed9f754d12f679c665593a9a436177d36380a1a8a176ec16a, string-case-20240503-718c761/string-case.asd
+parse-declarations-1.0, ghcr.io/ocicl/parse-declarations-1.0@sha256:9305fa9624205b16fd1fc51cb1cc4282a18e50eee9ac75b66a14f6f2c5df9518, parse-declarations-20240503-549aebb/parse-declarations-1.0.asd
+trivial-file-size, ghcr.io/ocicl/trivial-file-size@sha256:24e26c790095d887cb3d0e53db92b9ecc070f86bc9e71a41a743bfdb23dacc95, trivial-file-size-20240503-341a502/trivial-file-size.asd
+trivial-macroexpand-all, ghcr.io/ocicl/trivial-macroexpand-all@sha256:d89343eaceeff9a16425b8a44c6036eb33bb93ea63794a448277729800eb5a66, trivial-macroexpand-all-20240503-933270a/trivial-macroexpand-all.asd
