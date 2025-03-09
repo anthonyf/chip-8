@@ -14,3 +14,4 @@ cl-charms, ghcr.io/ocicl/cl-charms@sha256:2299a71c56c0c55b1965891b874b0b739d6f3f
 cl-charms-timer, ghcr.io/ocicl/cl-charms@sha256:2299a71c56c0c55b1965891b874b0b739d6f3f41c72d3d5d76d3a1e62b525c42, cl-charms-20241231-9a8dd87/cl-charms-timer.asd
 cl-charms-paint, ghcr.io/ocicl/cl-charms@sha256:2299a71c56c0c55b1965891b874b0b739d6f3f41c72d3d5d76d3a1e62b525c42, cl-charms-20241231-9a8dd87/cl-charms-paint.asd
 cl-charms-marquee, ghcr.io/ocicl/cl-charms@sha256:2299a71c56c0c55b1965891b874b0b739d6f3f41c72d3d5d76d3a1e62b525c42, cl-charms-20241231-9a8dd87/cl-charms-marquee.asd
+rove, ghcr.io/ocicl/rove@sha256:00abe687aae34c84f8fc4666be48172abf22599b372444196e31c5cda07e031d, rove-20250218-9868028/rove.asd
