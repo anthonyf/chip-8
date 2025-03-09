@@ -2,7 +2,8 @@
   (:use #:cl)
   (:local-nicknames (#:a #:alexandria)
 		    (#:s #:serapeum))
-  (:mix #:chip-8/utils)
+  (:mix #:chip-8/utils
+	#:chip-8/display)
   (:shadow #:step)
   (:export #:chip-8
 	   #:init-memory
@@ -18,7 +19,6 @@
 
 (defclass chip-8 ()
   ((memory :initform (make-array 4096 :element-type '(unsigned-byte 8) :fill-pointer 0 :initial-element 0))
-   (display)
    (pc :accessor pc
        :initform 0
        :type (unsigned-byte 12))
@@ -31,18 +31,6 @@
    (vx :initform (make-array 16 :element-type '(unsigned-byte 8) :fill-pointer 0 :initial-element 0))
    (vy :initform (make-array 16 :element-type '(unsigned-byte 8) :fill-pointer 0 :initial-element 0))))
 
-(defmethod display ((chip-8 chip-8) x y)
-  (with-slots (display) chip-8
-    (aref display x y)))
-
-(defmethod (setf display) (b (chip-8 chip-8) x y)
-  (with-slots (display) chip-8
-    (setf (aref display x y) b)))
-
-(defun clear-display (chip-8)
-  (loop for x from 0 to 64
-	do (loop for y from 0 to 32
-		 do (setf (display chip-8 x y) 0))))
 
 (defmethod (setf memory-byte) (byte (chip-8 chip-8) index)
   "puts a byte into memory at index"
@@ -159,7 +147,8 @@
 	  do (return m)))
 
 (defun op-00E0 (chip-8 &key &allow-other-keys)
-  (clear-display chip-8))
+  (declare (ignore chip-8))
+  (clear-display *display*))
 
 (defun op-1NNN (chip-8 &key nnn &allow-other-keys)
   (setf (pc chip-8) nnn))

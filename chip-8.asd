@@ -10,6 +10,7 @@
                 :components
                 ((:file "utils")
 		 (:file "display")
+		 (:file "core")
 		 (:file "main"))))
   :description ""
   :in-order-to ((test-op (test-op "chip-8/tests"))))
@@ -21,6 +22,7 @@
                "rove")
   :components ((:module "tests"
                 :components
-                ((:file "main"))))
+                ((:file "display")
+		 (:file "main"))))
   :description "Test system for chip-8"
   :perform (test-op (op c) (symbol-call :rove :run c)))
