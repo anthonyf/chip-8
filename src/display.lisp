@@ -56,6 +56,7 @@
 	     (when (sdl2:scancode= (sdl2:scancode-value keysym) :scancode-escape)
 	       (sdl2:push-event :quit)))
 	    (:idle ()
+		   (sdl2:set-render-draw-color *renderer* 255 255 255 255)
 		   (sdl2:render-clear *renderer*)
 		   (funcall idle-fun)
 		   (sdl2:render-present *renderer*))
