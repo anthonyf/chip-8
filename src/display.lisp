@@ -60,7 +60,5 @@
 		   (sdl2:render-clear *renderer*)
 		   (funcall idle-fun)
 		   (sdl2:render-present *renderer*))
-	    (:quit () t)))))
-    (princ "Window Closed")
-    (terpri)))
+	    (:quit () t)))))))
 
