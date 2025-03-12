@@ -20,9 +20,11 @@
   :license ""
   :depends-on ("chip-8"
                "rove")
+  :serial t
   :components ((:module "tests"
                 :components
-                ((:file "display")
+                ((:file "utils")
+		 (:file "display")
 		 (:file "main"))))
   :description "Test system for chip-8"
   :perform (test-op (op c) (symbol-call :rove :run c)))
