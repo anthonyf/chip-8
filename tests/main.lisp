@@ -1,4 +1,4 @@
-(defpackage chip-8/tests/main
+(uiop:define-package chip-8/tests/main
   (:use :cl
         :chip-8
         :rove))
