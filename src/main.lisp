@@ -1,8 +1,8 @@
 (uiop:define-package #:chip-8
   (:use #:cl)
-  
   (:mix #:chip-8/utils
 	#:chip-8/display)
+  (:shadow #:byte)
   (:export #:chip-8
 	   #:init-memory
 	   #:load-rom))
