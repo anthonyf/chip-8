@@ -1,15 +1,16 @@
 (uiop:define-package #:chip-8/tests/utils
   (:use #:cl)
+  (:shadow #:byte)
   (:mix #:rove
 	#:chip-8/utils))
 
 (in-package #:chip-8/tests/utils)
 
 (deftest utils
-  (testing "nibbles"
-    (let ((nibble #b1010111100000101))
-      (ok (= #b1010 (nibble-at nibble 0)))
-      (ok (= #b1111 (nibble-at nibble 1)))
-      (ok (= #b0000 (nibble-at nibble 2)))
-      (ok (= #b0101 (nibble-at nibble 3)))))
+  (testing "uint4s"
+    (let ((uint4 #b1010111100000101))
+      (ok (= #b1010 (uint4-at uint4 0)))
+      (ok (= #b1111 (uint4-at uint4 1)))
+      (ok (= #b0000 (uint4-at uint4 2)))
+      (ok (= #b0101 (uint4-at uint4 3)))))
   )

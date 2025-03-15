@@ -6,52 +6,54 @@
 		    (#:s #:serapeum))
   (:shadow #:step)
   (:export
-   ))
+   #:decode))
 
 (in-package #:chip-8/core)
 
 (a:define-constant +program-start+ #x200)
 
+(deftype uint12 () '(unsigned-byte 12))
+
 (defclass chip-8 ()
-  ((memory :initform (make-array 4096 :element-type '(unsigned-byte 8) :fill-pointer 0 :initial-element 0)
+  ((memory :initform (make-array 4096 :element-type 'uint8 :fill-pointer 0 :initial-element 0)
 	   :accessor memory)
    (pc :accessor pc
        :initform 0
-       :type (unsigned-byte 12))
-   (i :type (unsigned-byte 12)
+       :type uint12)
+   (i :type uint12
       :accessor i
       :initform 0)
-   (stack :initform (make-array 16 :element-type '(unsigned-byte 16) :fill-pointer 0 :initial-element 0))
-   (delay-timer :type (unsigned-byte 8))
-   (sound-timer :type (unsigned-byte 8))
-   (vx :initform (make-array 16 :element-type '(unsigned-byte 8) :fill-pointer 0 :initial-element 0))
-   (vy :initform (make-array 16 :element-type '(unsigned-byte 8) :fill-pointer 0 :initial-element 0))))
+   (stack :initform (make-array 16 :element-type 'uint16 :fill-pointer 0 :initial-element 0))
+   (delay-timer :type uint8)
+   (sound-timer :type uint8)
+   (vx :initform (make-array 16 :element-type 'uint8 :fill-pointer 0 :initial-element 0))
+   (vy :initform (make-array 16 :element-type 'uint8 :fill-pointer 0 :initial-element 0))))
 
 
-(defmethod (setf memory-byte) (byte (chip-8 chip-8) index)
-  "puts a byte into memory at index"
-  (check-type index (unsigned-byte 12))
-  (check-type byte (unsigned-byte 8))
+(defmethod (setf memory-at) (uint8 (chip-8 chip-8) index)
+  "puts a uint8 into memory at index"
+  (check-type index uint12)
+  (check-type uint8 uint8)
   (with-slots (memory) chip-8
-    (setf (aref memory index) byte)))
+    (setf (aref memory index) uint8)))
 
-(defmethod memory-byte ((chip-8 chip-8) index)
-  (check-type index (unsigned-byte 12))
+(defmethod memory-at ((chip-8 chip-8) index)
+  (check-type index uint12)
   (with-slots (memory) chip-8
     (aref memory index)))
 
 (defmethod vx ((chip-8 chip-8) i)
-  (check-type i (unsigned-byte 12))
+  (check-type i uint12)
   (with-slots (vx) chip-8
     (aref vx i)))
 
 (defmethod (setf vx) (value (chip-8 chip-8) i)
-  (check-type i (unsigned-byte 12))
+  (check-type i uint12)
   (with-slots (vx) chip-8
     (setf (aref vx i) value)))
 
 (defmethod vy ((chip-8 chip-8) i)
-  (check-type i (unsigned-byte 12))
+  (check-type i uint12)
   (with-slots (vy) chip-8
     (aref vy i)))
 
@@ -63,7 +65,7 @@
   (setf (pc chip-8) #x200))
 
 (defun init-font-memory (chip-8 start-index)
-  (let ((font-bytes #(#xF0 #x90 #x90 #x90 #xF0	   ;; 0
+  (let ((font-uint8s #(#xF0 #x90 #x90 #x90 #xF0	   ;; 0
 		      #x20 #x60 #x20 #x20 #x70	   ;; 1
 		      #xF0 #x10 #xF0 #x80 #xF0	   ;; 2
 		      #xF0 #x10 #xF0 #x10 #xF0	   ;; 3
@@ -80,7 +82,7 @@
 		      #xF0 #x80 #xF0 #x80 #xF0	   ;; E
 		      #xF0 #x80 #xF0 #x80 #x80	   ;; F
 		      )))
-    (replace (memory chip-8) font-bytes :start1 start-index)))
+    (replace (memory chip-8) font-uint8s :start1 start-index)))
 
 (defun init-memory (chip-8)
   ;; FONT data is stored 050–09F
@@ -91,40 +93,43 @@
 
 (defun load-rom (chip-8 rom-file)
   (with-slots (memory) chip-8
-    (with-open-file (in rom-file :direction :input :element-type '(unsigned-byte 8))
-      (loop for byte = (read-byte in nil nil)
+    (with-open-file (in rom-file :direction :input :element-type 'uint8)
+      (loop for uint8 = (read-uint8 in nil nil)
 	    for i from #x200
-	    while byte
-	    do (setf (memory-byte chip-8 i) byte)))))
+	    while uint8
+	    do (setf (memory-at chip-8 i) uint8)))))
 
-(defun fetch-word (chip-8)
-  (let ((b1 (memory-byte chip-8 (pc chip-8)))
-	(b2 (memory-byte chip-8 (1+ (pc chip-8)))))
+(defun fetch-instruction (chip-8)
+  (let ((b1 (memory-at chip-8 (pc chip-8)))
+	(b2 (memory-at chip-8 (1+ (pc chip-8)))))
     (incf (pc chip-8) 2)
-    (bytes->int b1 b2)))
+    (uint8s->int b1 b2)))
 
-(defun match-opcode (opcode word)
+(defun match-opcode (opcode uint16)
   (loop
     with nnn = nil
     with x = nil
     with y = nil
     for c across opcode
-    for nib in (nibbles word)
+    for nib in (uint4s uint16)
     for d = (hex-digit c)
     if (and d (= d nib))
       do (progn)
-    else if (equal c #\X)
-	   do (setf x nib)
-    else if (equal c #\Y)
-	   do (setf y nib)
-    else if (equal c #\N)
-	   do (push nib nnn)
+    else
+      if (equal c #\X)
+	do (setf x nib)
+    else
+      if (equal c #\Y)
+	do (setf y nib)
+    else
+      if (equal c #\N)
+	do (push nib nnn)
     else
       do (return nil)
     end
     finally (return (list :opcode opcode :vx x :vy y
 			  :nnn (and nnn
-				    (apply #'nibbles->int (reverse nnn)))))))
+				    (apply #'uint4s->int (reverse nnn)))))))
 
 (defparameter *opcodes* (list "0NNN" "00E0" "00EE" "1NNN" "2NNN"
 			      "3XNN" "4XNN" "5XY0" "6XNN" "7XNN"
@@ -134,9 +139,9 @@
 			      "EXA1" "FX07" "FX0A" "FX15" "FX18"
 			      "FX1E" "FX29" "FX33" "FX55" "FX65"))
 
-(defun decode (word)
+(defun decode (uint16)
   (loop for opcode in *opcodes*
-	for m = (match-opcode opcode word)
+	for m = (match-opcode opcode uint16)
 	when m
 	  do (return m)))
 
@@ -151,16 +156,17 @@
   (setf (vx chip-8 vx) nnn))
 
 (defun op-DXYN (chip-8 &key vx vy nnn)
-  (loop :for x :from vx :below (+ vx 8)
-	:for src-x = (+ x )
-	:do (loop :for y :from vy :below (+ vy nnn)
-		  :do ))
+  #+nil(loop for b in (loop for b in (memory-at chip-8 i))
+	for j from 0
+	for x = (+ vx (mod j 8))
+	for y = (+ vy (/ j 8))
+	do (draw-pixel *display* x y))
   #+nil( (vx chip-8 vx)
 	       (vy chip-8 vy)
 	       nnn))
 
-(defun execute (chip-8 word)
-  (let ((dins (decode word)))
+(defun execute (chip-8 uint16)
+  (let ((dins (decode uint16)))
     (destructuring-bind (&key opcode vx vy nnn) dins
        (funcall (intern (concatenate 'string "OP-" opcode))
 		chip-8
@@ -169,5 +175,5 @@
 		:nnn nnn))))
 
 (defun step (chip-8)
-  (let* ((word (fetch-word chip-8)))
-    (execute chip-8 word)))
+  (let* ((uint16 (fetch-instruction chip-8)))
+    (execute chip-8 uint16)))

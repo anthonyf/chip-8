@@ -2,39 +2,46 @@
   (:use #:cl)
   (:export
    #:hex-digit
-   #:bytes->int
-   #:nibbles->int
-   #:nibbles
-   #:nibble-at))
+   #:uint8s->int
+   #:uint4
+   #:uint8
+   #:uint16
+   #:uint4s->int
+   #:uint4s
+   #:uint4-at))
 
 (in-package #:chip-8/utils)
 
-(defun nibble-at (word i)
-  (check-type word (unsigned-byte 16))
-  (logand #b1111 (ash word (- (* 4 (- 3 i))))))
+(deftype uint16 () '(unsigned-byte 16))
+(deftype uint8 () '(unsigned-byte 8))
+(deftype uint4 () '(unsigned-byte 4))
 
-(defun nibbles (word)
-  (check-type word (unsigned-byte 16))
-  (list (nibble-at word 0)
-	(nibble-at word 1)
-	(nibble-at word 2)
-	(nibble-at word 3)))
+(defun uint4-at (uint16 i)
+  (check-type uint16 uint16)
+  (logand #b1111 (ash uint16 (- (* 4 (- 3 i))))))
+
+(defun uint4s (uint16)
+  (check-type uint16 uint16)
+  (list (uint4-at uint16 0)
+	(uint4-at uint16 1)
+	(uint4-at uint16 2)
+	(uint4-at uint16 3)))
 
 
-(defun nibbles->int (&rest nibbles)
+(defun uint4s->int (&rest uint4s)
   (loop with result = 0
-	for n in (reverse nibbles)
+	for n in (reverse uint4s)
 	for i from 0 by 4
-	do (check-type n (unsigned-byte 4))
+	do (check-type n uint4)
 	do (setf result (logior result
 				(ash n i)))
 	finally (return result)))
 
-(defun bytes->int (&rest bytes)
+(defun uint8s->int (&rest uint8s)
   (loop with result = 0
-	for n in (reverse bytes)
+	for n in (reverse uint8s)
 	for i from 0 by 8
-	do (check-type n (unsigned-byte 8))
+	do (check-type n uint8)
 	do (setf result (logior result
 				(ash n i)))
 	finally (return result)))
