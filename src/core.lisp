@@ -94,7 +94,7 @@
 (defun load-rom (chip-8 rom-file)
   (with-slots (memory) chip-8
     (with-open-file (in rom-file :direction :input :element-type 'uint8)
-      (loop for uint8 = (read-uint8 in nil nil)
+      (loop for uint8 = (read-byte in nil nil)
 	    for i from #x200
 	    while uint8
 	    do (setf (memory-at chip-8 i) uint8)))))
