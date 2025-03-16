@@ -19,4 +19,5 @@
 	    for decoded = (decode word)
 	    unless decoded
 	      do (format t "unknown opcode: ~X~%" word)
-	    collect (list* :addr addr decoded)))))
+	    end
+	    collect (list* :addr addr :inst (format nil "~4,'0X" word) decoded)))))
