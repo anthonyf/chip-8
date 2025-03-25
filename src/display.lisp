@@ -9,14 +9,9 @@
 
 (in-package #:chip-8/display)
 
+(defgeneric draw-pixel (display x y))
 (defgeneric pixels (display x y))
 (defgeneric (setf pixels)(value display x y))
-
-(defun draw-pixel (display x y)
-  (with-slots (pixels) display
-    (let ((bit (logxor 1 (aref pixels x y))))
-      (setf (aref pixels x y) bit)
-      )))
 
 (defun clear-display (display)
   (loop for x from 0 to 64

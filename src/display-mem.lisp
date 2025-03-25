@@ -16,3 +16,9 @@
 (defmethod (setf pixels) (b (display display-mem) x y)
   (with-slots (pixels) display
     (setf (aref pixels x y) b)))
+
+(defmethod draw-pixel ((display display-mem) x y)
+  (with-slots (pixels) display
+    (let ((bit (logxor 1 (aref pixels x y))))
+      (setf (aref pixels x y) bit)
+      )))
