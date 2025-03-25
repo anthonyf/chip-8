@@ -15,7 +15,9 @@
 (deftype uint12 () '(unsigned-byte 12))
 
 (defclass chip-8 ()
-  ((memory :initform (make-array 4096 :element-type 'uint8 :fill-pointer 0 :initial-element 0)
+  ((display :accessor display
+	    :initarg :display)
+   (memory :initform (make-array 4096 :element-type 'uint8 :fill-pointer 0 :initial-element 0)
 	   :accessor memory)
    (pc :accessor pc
        :initform 0
@@ -146,8 +148,7 @@
 	  do (return m)))
 
 (defun op-00E0 (chip-8 &key &allow-other-keys)
-  (declare (ignore chip-8))
-  (clear-display *display*))
+  (clear-display (display chip-8)))
 
 (defun op-1NNN (chip-8 &key nnn &allow-other-keys)
   (setf (pc chip-8) nnn))
@@ -177,3 +178,7 @@
 (defun step (chip-8)
   (let* ((uint16 (fetch-instruction chip-8)))
     (execute chip-8 uint16)))
+
+
+(defun run-program (rom-file)
+  )
