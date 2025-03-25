@@ -12,3 +12,7 @@
 
 (in-package #:chip-8)
 
+
+
+(defun main ()
+  ())
