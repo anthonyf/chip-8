@@ -1,6 +1,7 @@
 (uiop:define-package #:chip-8/sdl-display
   (:use #:cl)
-  (:mix #:chip-8/display)
+  (:mix #:chip-8/display
+	#:chip-8/display-mem)
   (:local-nicknames (#:s #:sdl2))
   (:export
    #:run-with-sdl-display
@@ -14,11 +15,10 @@
 (defvar *window*)
 (defvar *renderer*)
 
-(defclass sdl-display ()
+(defclass sdl-display (display-mem)
   ((window :initarg :window)
    (renderer :initarg :renderer)
-   (scale :initarg :scale)
-   (pixels :initform (make-array '(64 32) :element-type 'bit))))
+   (scale :initarg :scale)))
 
 (defmethod draw-pixel ((display sdl-display) x y)
   (with-slots (scale renderer pixels) display
@@ -28,15 +28,6 @@
 	  (s:set-render-draw-color renderer 255 255 255 255)
 	  (s:set-render-draw-color renderer 0 0 0 255))
       (s:render-fill-rect renderer (s:make-rect (* x scale) (* y scale) scale scale)))))
-
-
-(defmethod pixels ((display sdl-display) x y)
-  (with-slots (pixels) display
-    (aref pixels x y)))
-
-(defmethod (setf pixels) (b (display sdl-display) x y)
-  (with-slots (pixels) display
-    (setf (aref pixels x y) b)))
 
 (defun exit ()
   (sdl2:push-event :quit))
