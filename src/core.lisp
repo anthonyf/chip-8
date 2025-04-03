@@ -6,7 +6,12 @@
 		    (#:s #:serapeum))
   (:shadow #:step)
   (:export
-   #:decode))
+   #:chip-8
+   #:init-memory
+   #:load-rom
+   #:decode
+   #:run-program
+   #:step))
 
 (in-package #:chip-8/core)
 
@@ -147,16 +152,24 @@
 	when m
 	  do (return m)))
 
+(defun op-ANNN (chip-8 &key nnn &allow-other-keys)
+  (setf (i chip-8) nnn))
+
 (defun op-00E0 (chip-8 &key &allow-other-keys)
   (clear-display (display chip-8)))
 
 (defun op-1NNN (chip-8 &key nnn &allow-other-keys)
   (setf (pc chip-8) nnn))
 
-(defun op-6XNN (chip-8 &key vx nnn)
+;; SET
+(defun op-6XNN (chip-8 &key vx nnn &allow-other-keys)
   (setf (vx chip-8 vx) nnn))
 
-(defun op-DXYN (chip-8 &key vx vy nnn)
+;; ADD
+(defun op-7XNN (chip-8 &key vx nnn &allow-other-keys)
+  (incf (vx chip-8 vx) nnn))
+
+(defun op-DXYN (chip-8 &key vx vy nnn &allow-other-keys)
   #+nil(loop for b in (loop for b in (memory-at chip-8 i))
 	for j from 0
 	for x = (+ vx (mod j 8))
@@ -169,7 +182,7 @@
 (defun execute (chip-8 uint16)
   (let ((dins (decode uint16)))
     (destructuring-bind (&key opcode vx vy nnn) dins
-       (funcall (intern (concatenate 'string "OP-" opcode))
+      (funcall (intern (concatenate 'string "OP-" opcode) :chip-8/core)
 		chip-8
 		:vx vx
 		:vy vy
@@ -177,8 +190,10 @@
 
 (defun step (chip-8)
   (let* ((uint16 (fetch-instruction chip-8)))
-    (execute chip-8 uint16)))
+    (execute chip-8 uint16)
+    (print-display (display chip-8))))
 
-
-(defun run-program (rom-file)
-  )
+(defun run-program (chip-8 rom-file)
+  (load-rom chip-8 rom-file)
+  (reset-pc chip-8)
+  (step chip-8))

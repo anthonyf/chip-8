@@ -14,14 +14,14 @@
 (defgeneric (setf pixels)(value display x y))
 
 (defun clear-display (display)
-  (loop for x from 0 to 64
-	do (loop for y from 0 to 32
+  (loop for x from 0 below 64
+	do (loop for y from 0 below 32
 		 do (setf (pixels display x y) 0))))
 
 (defun print-display (display)
-  (loop for y from 0 to 32
+  (loop for y from 0 below 32
 	do (progn
-	     (loop for x from 0 to 64
+	     (loop for x from 0 below 64
 		   if (= 1 (pixels display x y))
 		     do (princ "#")
 		   else
