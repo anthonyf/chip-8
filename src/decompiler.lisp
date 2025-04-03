@@ -2,6 +2,7 @@
   (:use #:cl)
   (:mix #:chip-8/utils
 	#:chip-8/core)
+  (:shadowing-import-from #:chip-8/core #:step)
   (:export
    #:decompile-file))
 
