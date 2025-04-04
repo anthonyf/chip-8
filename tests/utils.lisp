@@ -13,4 +13,8 @@
       (ok (= #b1111 (uint4-at uint4 1)))
       (ok (= #b0000 (uint4-at uint4 2)))
       (ok (= #b0101 (uint4-at uint4 3)))))
-  )
+
+
+  (testing "uint2s"
+	   (ok (equal (uint2s #b10111101)
+		      (list 1 0 1 1 1 1 0 1)))))

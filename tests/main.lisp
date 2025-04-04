@@ -1,7 +1,8 @@
 (uiop:define-package chip-8/tests/main
   (:use :cl
         :chip-8
-        :rove))
+        :rove)
+  (:shadowing-import-from #:chip-8 #:step))
 (in-package :chip-8/tests/main)
 
 ;; NOTE: To run this test file, execute `(asdf:test-system :chip-8)' in your Lisp.

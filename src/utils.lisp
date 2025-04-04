@@ -8,13 +8,30 @@
    #:uint16
    #:uint4s->int
    #:uint4s
-   #:uint4-at))
+   #:uint4-at
+   #:uint2s
+   #:uint2-at))
 
 (in-package #:chip-8/utils)
 
 (deftype uint16 () '(unsigned-byte 16))
 (deftype uint8 () '(unsigned-byte 8))
 (deftype uint4 () '(unsigned-byte 4))
+
+(defun uint2-at (uint8 i)
+  (check-type uint8 uint8)
+  (logand #b1 (ash uint8 (- (- 7 i)))))
+
+(defun uint2s(uint8)
+  (check-type uint8 uint8)
+  (list (uint2-at uint8 0)
+	(uint2-at uint8 1)
+	(uint2-at uint8 2)
+	(uint2-at uint8 3)
+	(uint2-at uint8 4)
+	(uint2-at uint8 5)
+	(uint2-at uint8 6)
+	(uint2-at uint8 7)))
 
 (defun uint4-at (uint16 i)
   (check-type uint16 uint16)
