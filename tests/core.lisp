@@ -1,6 +1,7 @@
 (uiop:define-package #:chip-8/tests/core
   (:use #:cl)
   (:shadow #:byte)
+  (:shadowing-import-from #:chip-8/core #:step)
   (:mix #:rove
 	#:chip-8/utils
 	#:chip-8/core))

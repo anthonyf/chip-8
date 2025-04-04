@@ -11,6 +11,7 @@
                 ((:file "utils")
 		 (:file "display")
 		 (:file "display-mem")
+		 (:file "sdl-display")
 		 (:file "core")
 		 (:file "decompiler")
 		 (:file "main"))))
