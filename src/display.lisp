@@ -9,7 +9,6 @@
 
 (in-package #:chip-8/display)
 
-(defgeneric draw-pixel (display x y))
 (defgeneric pixels (display x y))
 (defgeneric (setf pixels)(value display x y))
 
@@ -28,3 +27,13 @@
 		     do (princ " ")
 		   end)
 	     (terpri))))
+
+(defun draw-pixel (display x y pixel)
+  (when (and (>= x 0)
+	     (>= y 0)
+	     (< x 64)
+	     (< y 32))
+    (with-slots (pixels) display
+      (let ((bit (logxor pixel (aref pixels x y))))
+	(setf (aref pixels x y) bit)
+	(logior pixel bit)))))
