@@ -20,7 +20,7 @@
    (renderer :initarg :renderer)
    (scale :initarg :scale)))
 
-(defmethod draw-pixel ((display sdl-display) x y)
+#+nil(defmethod draw-pixel ((display sdl-display) x y)
   (with-slots (scale renderer pixels) display
     (let ((bit (logxor 1 (aref pixels x y))))
       (setf (aref pixels x y) bit)

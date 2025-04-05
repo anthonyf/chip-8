@@ -152,6 +152,7 @@
 	when m
 	  do (return m)))
 
+;; Set index
 (defun op-ANNN (chip-8 &key nnn &allow-other-keys)
   (setf (i chip-8) nnn))
 
@@ -161,7 +162,7 @@
 (defun op-1NNN (chip-8 &key nnn &allow-other-keys)
   (setf (pc chip-8) nnn))
 
-;; SET
+;; SET vx
 (defun op-6XNN (chip-8 &key vx nnn &allow-other-keys)
   (setf (vx chip-8 vx) nnn))
 
@@ -170,14 +171,18 @@
   (incf (vx chip-8 vx) nnn))
 
 (defun op-DXYN (chip-8 &key vx vy nnn &allow-other-keys)
-  #+nil(loop for b in (loop for b in (memory-at chip-8 i))
-	for j from 0
-	for x = (+ vx (mod j 8))
-	for y = (+ vy (/ j 8))
-	do (draw-pixel *display* x y))
-  #+nil( (vx chip-8 vx)
-	       (vy chip-8 vy)
-	       nnn))
+  ;; todo handle wrapping appropriately
+  (loop with vf = 0
+	for y from 0 below nnn
+	for byte = (memory-at chip-8 (+ y (i chip-8)))
+	do (loop for x from 0 below 8
+		 for b in (uint2s byte)
+		 do (when (= 1 (draw-pixel (display chip-8)
+					   (+ (vx chip-8 vx) x)
+					   (+ (vy chip-8 vy) y)
+					   b))
+		      (setf vf 1)))
+	finally (setf (vx chip-8 #xf) vf)))
 
 (defun execute (chip-8 uint16)
   (let ((dins (decode uint16)))
@@ -190,6 +195,7 @@
 
 (defun step (chip-8)
   (let* ((uint16 (fetch-instruction chip-8)))
+    (format t "inst:~d ~s ~%" uint16 (decode uint16))
     (execute chip-8 uint16)
     (print-display (display chip-8))))
 

@@ -16,5 +16,9 @@
 
 
   (testing "uint2s"
-	   (ok (equal (uint2s #b10111101)
-		      (list 1 0 1 1 1 1 0 1)))))
+    (ok (equal (uint2s #b10101010)
+	       (list 1 0 1 0 1 0 1 0)))
+    (ok (equal (uint2s #b01010101)
+	       (list 0 1 0 1 0 1 0 1)))
+    (ng (equal (uint2s #b10101010)
+	       (list 0 1 0 1 0 1 0 1)))))

@@ -19,6 +19,6 @@
 	    for word = (uint8s->int b1 b2)
 	    for decoded = (decode word)
 	    unless decoded
-	      do (format t "unknown opcode: ~X~%" word)
+	      do (format *error-output* "unknown opcode: ~X~%" word)
 	    end
 	    collect (list* :addr addr :inst (format nil "~4,'0X" word) decoded)))))
