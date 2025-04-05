@@ -1,20 +1,20 @@
-(uiop:define-package #:chip-8/decompiler
+(uiop:define-package #:chip-8/disassembler
   (:use #:cl)
   (:mix #:chip-8/utils
 	#:chip-8/core)
   (:shadowing-import-from #:chip-8/core #:step)
   (:export
-   #:decompile-file))
+   #:disassemble-file))
 
-(in-package #:chip-8/decompiler)
+(in-package #:chip-8/disassembler)
 
-(defun decompile-file (rom-file)
+(defun disassemble-file (rom-file)
   (with-open-file (in rom-file :direction :input :element-type 'uint8)
     (let ((bytes (loop for byte = (read-byte in nil nil)
 		       for i from #x200
 		       while byte
 		       collect byte)))
-      (loop for addr from #x200
+      (loop for addr from #x200 by 2
 	    for (b1 b2) on bytes by #'cddr
 	    for word = (uint8s->int b1 b2)
 	    for decoded = (decode word)
