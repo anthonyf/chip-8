@@ -13,7 +13,7 @@
 		 (:file "display-mem")
 		 (:file "sdl-display")
 		 (:file "core")
-		 (:file "decompiler")
+		 (:file "disassembler")
 		 (:file "main"))))
   :description ""
   :in-order-to ((test-op (test-op "chip-8/tests"))))

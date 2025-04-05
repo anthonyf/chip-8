@@ -11,7 +11,8 @@
    #:load-rom
    #:decode
    #:run-program
-   #:step))
+   #:step
+   #:step-program))
 
 (in-package #:chip-8/core)
 
@@ -27,8 +28,8 @@
    (pc :accessor pc
        :initform 0
        :type uint12)
-   (i :type uint12
-      :accessor i
+   (index :type uint12
+      :accessor index
       :initform 0)
    (stack :initform (make-array 16 :element-type 'uint16 :fill-pointer 0 :initial-element 0))
    (delay-timer :type uint8)
@@ -62,23 +63,23 @@
   (setf (pc chip-8) #x200))
 
 (defun init-font-memory (chip-8 start-index)
-  (let ((font-uint8s #(#xF0 #x90 #x90 #x90 #xF0	   ;; 0
-		      #x20 #x60 #x20 #x20 #x70	   ;; 1
-		      #xF0 #x10 #xF0 #x80 #xF0	   ;; 2
-		      #xF0 #x10 #xF0 #x10 #xF0	   ;; 3
-		      #x90 #x90 #xF0 #x10 #x10	   ;; 4
-		      #xF0 #x80 #xF0 #x10 #xF0	   ;; 5
-		      #xF0 #x80 #xF0 #x90 #xF0	   ;; 6
-		      #xF0 #x10 #x20 #x40 #x40	   ;; 7
-		      #xF0 #x90 #xF0 #x90 #xF0	   ;; 8
-		      #xF0 #x90 #xF0 #x10 #xF0	   ;; 9
-		      #xF0 #x90 #xF0 #x90 #x90	   ;; A
-		      #xE0 #x90 #xE0 #x90 #xE0	   ;; B
-		      #xF0 #x80 #x80 #x80 #xF0	   ;; C
-		      #xE0 #x90 #x90 #x90 #xE0	   ;; D
-		      #xF0 #x80 #xF0 #x80 #xF0	   ;; E
-		      #xF0 #x80 #xF0 #x80 #x80	   ;; F
-		      )))
+  (let ((font-uint8s #(#xF0 #x90 #x90 #x90 #xF0	;; 0
+		       #x20 #x60 #x20 #x20 #x70	;; 1
+		       #xF0 #x10 #xF0 #x80 #xF0	;; 2
+		       #xF0 #x10 #xF0 #x10 #xF0	;; 3
+		       #x90 #x90 #xF0 #x10 #x10	;; 4
+		       #xF0 #x80 #xF0 #x10 #xF0	;; 5
+		       #xF0 #x80 #xF0 #x90 #xF0	;; 6
+		       #xF0 #x10 #x20 #x40 #x40	;; 7
+		       #xF0 #x90 #xF0 #x90 #xF0	;; 8
+		       #xF0 #x90 #xF0 #x10 #xF0	;; 9
+		       #xF0 #x90 #xF0 #x90 #x90	;; A
+		       #xE0 #x90 #xE0 #x90 #xE0	;; B
+		       #xF0 #x80 #x80 #x80 #xF0	;; C
+		       #xE0 #x90 #x90 #x90 #xE0	;; D
+		       #xF0 #x80 #xF0 #x80 #xF0	;; E
+		       #xF0 #x80 #xF0 #x80 #x80	;; F
+		       )))
     (replace (memory chip-8) font-uint8s :start1 start-index)))
 
 (defun init-memory (chip-8)
@@ -144,11 +145,12 @@
 
 ;; Set index
 (defun op-ANNN (chip-8 &key nnn &allow-other-keys)
-  (setf (i chip-8) nnn))
+  (setf (index chip-8) nnn))
 
 (defun op-00E0 (chip-8 &key &allow-other-keys)
   (clear-display (display chip-8)))
 
+;; jump
 (defun op-1NNN (chip-8 &key nnn &allow-other-keys)
   (setf (pc chip-8) nnn))
 
@@ -164,7 +166,7 @@
   ;; todo handle wrapping appropriately
   (loop with vf = 0
 	for y from 0 below nnn
-	for byte = (memory-at chip-8 (+ y (i chip-8)))
+	for byte = (memory-at chip-8 (+ y (index chip-8)))
 	do (loop for x from 0 below 8
 		 for b in (uint2s byte)
 		 do (when (= 1 (draw-pixel (display chip-8)
@@ -183,13 +185,18 @@
 		:vy vy
 		:nnn nnn))))
 
+(defun step-program (chip-8 rom-file)
+  (load-rom chip-8 rom-file)
+  (reset-pc chip-8)
+  (step chip-8))
+
 (defun step (chip-8)
   (let* ((uint16 (fetch-instruction chip-8)))
-    (format t "inst:~d ~s ~%" uint16 (decode uint16))
+    (format t "instruction: 0x~4,'0X ~s ~%" uint16 (decode uint16))
     (execute chip-8 uint16)
     (print-display (display chip-8))))
 
 (defun run-program (chip-8 rom-file)
   (load-rom chip-8 rom-file)
   (reset-pc chip-8)
-  (step chip-8))
+  (loop do (step chip-8)))
