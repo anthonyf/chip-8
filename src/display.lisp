@@ -24,7 +24,7 @@
 		   if (= 1 (pixels display x y))
 		     do (princ "#")
 		   else
-		     do (princ " ")
+		     do (princ "_")
 		   end)
 	     (terpri))))
 

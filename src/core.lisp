@@ -33,8 +33,7 @@
    (stack :initform (make-array 16 :element-type 'uint16 :fill-pointer 0 :initial-element 0))
    (delay-timer :type uint8)
    (sound-timer :type uint8)
-   (vx :initform (make-array 16 :element-type 'uint8 :fill-pointer 0 :initial-element 0))
-   (vy :initform (make-array 16 :element-type 'uint8 :fill-pointer 0 :initial-element 0))))
+   (vx :initform (make-array 16 :element-type 'uint8 :fill-pointer 0 :initial-element 0))))
 
 
 (defmethod (setf memory-at) (uint8 (chip-8 chip-8) index)
@@ -58,15 +57,6 @@
   (check-type i uint12)
   (with-slots (vx) chip-8
     (setf (aref vx i) value)))
-
-(defmethod vy ((chip-8 chip-8) i)
-  (check-type i uint12)
-  (with-slots (vy) chip-8
-    (aref vy i)))
-
-(defmethod (setf vy) (value (chip-8 chip-8) i)
-  (with-slots (vy) chip-8
-    (setf (aref vy i) value)))
 
 (defun reset-pc (chip-8)
   (setf (pc chip-8) #x200))
@@ -179,7 +169,7 @@
 		 for b in (uint2s byte)
 		 do (when (= 1 (draw-pixel (display chip-8)
 					   (+ (vx chip-8 vx) x)
-					   (+ (vy chip-8 vy) y)
+					   (+ (vx chip-8 vy) y)
 					   b))
 		      (setf vf 1)))
 	finally (setf (vx chip-8 #xf) vf)))
