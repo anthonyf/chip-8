@@ -11,12 +11,21 @@
                 ((:file "utils")
 		 (:file "display")
 		 (:file "display-mem")
-		 (:file "sdl-display")
 		 (:file "core")
 		 (:file "disassembler")
 		 (:file "main"))))
   :description ""
   :in-order-to ((test-op (test-op "chip-8/tests"))))
+
+(defsystem "chip-8/ncurses"
+  :depends-on (:chip-8
+	       :cl-charms)
+  :serial t
+  :components ((:module "src"
+		:components
+		((:module "ncurses"
+		  :components ((:file "display")
+			       (:file "main")))))))
 
 (defsystem "chip-8/tests"
   :author ""

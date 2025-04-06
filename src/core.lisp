@@ -380,9 +380,10 @@
 
 (defun step (chip-8)
   (let* ((uint16 (fetch-instruction chip-8)))
-    (format t "instruction: 0x~4,'0X ~s ~%" uint16 (decode uint16))
+    ;;(format t "instruction: 0x~4,'0X ~s ~%" uint16 (decode uint16))
     (execute chip-8 uint16)
-    (print-display (display chip-8))))
+    ;;(print-display (display chip-8))
+    ))
 
 (defun run-program (rom-file &key(chip-8 (make-instance 'chip-8 :display (make-instance 'display-mem))))
   (load-rom chip-8 rom-file)
