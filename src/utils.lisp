@@ -3,6 +3,7 @@
   (:export
    #:hex-digit
    #:uint8s->int
+   #:uint2
    #:uint4
    #:uint8
    #:uint16
@@ -17,6 +18,7 @@
 (deftype uint16 () '(unsigned-byte 16))
 (deftype uint8 () '(unsigned-byte 8))
 (deftype uint4 () '(unsigned-byte 4))
+(deftype uint2 () '(unsigned-byte 2))
 
 (defun uint2-at (uint8 i)
   (check-type uint8 uint8)
