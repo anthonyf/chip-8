@@ -352,7 +352,7 @@
 ;; Store registers V0 through Vx in memory starting at location I.
 ;; The interpreter copies the values of registers V0 through Vx into memory, starting at the address in I.
 (defun op-FX55 (chip-8 &key vx &allow-other-keys)
-  (loop for o from 0 below vx
+  (loop for o from 0 to vx
 	do (setf (memory-at chip-8 (+ (index chip-8) o))
 		 (vx chip-8 o))))
 
@@ -360,7 +360,7 @@
 ;; Read registers V0 through Vx from memory starting at location I.
 ;; The interpreter reads values from memory starting at location I into registers V0 through Vx.
 (defun op-FX65 (chip-8 &key vx &allow-other-keys)
-  (loop for o from 0 below vx
+  (loop for o from 0 to vx
 	do (setf (vx chip-8 o)
 		 (memory-at chip-8 (+ (index chip-8) o)))))
 
