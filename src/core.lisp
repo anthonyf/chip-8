@@ -1,7 +1,8 @@
 (uiop:define-package #:chip-8/core
   (:use #:cl)
   (:mix #:chip-8/utils
-	#:chip-8/display)
+	#:chip-8/display
+	#:chip-8/display-mem)
   (:local-nicknames (#:a #:alexandria)
 		    (#:s #:serapeum))
   (:shadow #:step)
@@ -31,7 +32,9 @@
    (index :type uint12
       :accessor index
       :initform 0)
-   (stack :initform (make-array 16 :element-type 'uint16 :fill-pointer 0 :initial-element 0))
+   (stack :initform (make-array 16 :element-type 'uint16 :fill-pointer 0 :initial-element 0)
+	  :accessor stack)
+   (sp :initform -1 :accessor sp)
    (delay-timer :type uint8)
    (sound-timer :type uint8)
    (vx :initform (make-array 16 :element-type 'uint8 :fill-pointer 0 :initial-element 0))))
@@ -150,17 +153,164 @@
 (defun op-00E0 (chip-8 &key &allow-other-keys)
   (clear-display (display chip-8)))
 
+;; 00EE - RET
+;; Return from a subroutine.
+;; The interpreter sets the program counter to the address at the top of the stack, then subtracts 1 from the stack pointer.
+(defun op-00EE (chip-8 &key &allow-other-keys)
+  (setf (pc chip-8)
+	(aref (stack chip-8) (sp chip-8)))
+  (decf (sp chip-8)))
+
 ;; jump
 (defun op-1NNN (chip-8 &key nnn &allow-other-keys)
   (setf (pc chip-8) nnn))
+
+;; 2nnn - CALL addr
+;; Call subroutine at nnn.
+;; The interpreter increments the stack pointer, then puts the current PC on the top of the stack. The PC is then set to nnn.
+(defun op-2NNN (chip-8 &key nnn &allow-other-keys)
+  (incf (sp chip-8))
+  (setf (aref (stack chip-8) (sp chip-8))
+	(pc chip-8))
+  (setf (pc chip-8) nnn))
+
+
+;; 3xkk - SE Vx, byte
+;; Skip next instruction if Vx = kk.
+;; The interpreter compares register Vx to kk, and if they are equal, increments the program counter by 2.
+(defun op-3XNN (chip-8 &key vx nnn &allow-other-keys)
+  (when (= (vx chip-8 vx) nnn)
+    (incf (pc chip-8) 2)))
+
+
+;; 4xkk - SNE Vx, byte
+;; Skip next instruction if Vx != kk.
+;; The interpreter compares register Vx to kk, and if they are not equal, increments the program counter by 2.
+(defun op-4XNN (chip-8 &key vx nnn &allow-other-keys)
+  (when (/= (vx chip-8 vx) nnn)
+    (incf (pc chip-8) 2)))
+
+
+;; 5xy0 - SE Vx, Vy
+;; Skip next instruction if Vx = Vy.
+;; The interpreter compares register Vx to register Vy, and if they are equal, increments the program counter by 2.
+(defun op-5XY0 (chip-8 &key vx vy &allow-other-keys)
+  (when (= (vx chip-8 vx)
+	   (vx chip-8 vy))
+    (incf (pc chip-8) 2)))
 
 ;; SET vx
 (defun op-6XNN (chip-8 &key vx nnn &allow-other-keys)
   (setf (vx chip-8 vx) nnn))
 
-;; ADD
+;; 7xkk - ADD Vx, byte
+;; Set Vx = Vx + kk.
+;; Adds the value kk to the value of register Vx, then stores the result in Vx.
 (defun op-7XNN (chip-8 &key vx nnn &allow-other-keys)
-  (incf (vx chip-8 vx) nnn))
+  (setf (vx chip-8 vx)
+	(mod (+ (vx chip-8 vx)
+		nnn)
+	     256)))
+
+;; 8xy0 - LD Vx, Vy
+;; Set Vx = Vy.
+;; Stores the value of register Vy in register Vx.
+(defun op-8XY0 (chip-8 &key vx vy &allow-other-keys)
+  (setf (vx chip-8 vx)
+	(vx chip-8 vy)))
+
+;; 8xy1 - OR Vx, Vy
+;; Set Vx = Vx OR Vy.
+;; Performs a bitwise OR on the values of Vx and Vy, then stores the result in Vx. A bitwise OR compares the corrseponding bits from two values, and if either bit is 1, then the same bit in the result is also 1. Otherwise, it is 0. 
+(defun op-8XY1 (chip-8 &key vx vy &allow-other-keys)
+  (setf (vx chip-8 vx)
+	(logior (vx chip-8 vx)
+		(vx chip-8 vy))))
+
+
+;; 8xy2 - AND Vx, Vy
+;; Set Vx = Vx AND Vy.
+;; Performs a bitwise AND on the values of Vx and Vy, then stores the result in Vx. A bitwise AND compares the corrseponding bits from two values, and if both bits are 1, then the same bit in the result is also 1. Otherwise, it is 0. 
+(defun op-8XY2 (chip-8 &key vx vy &allow-other-keys)
+  (setf (vx chip-8 vx)
+	(logand (vx chip-8 vx)
+		(vx chip-8 vy))))
+
+;; 8xy3 - XOR Vx, Vy
+;; Set Vx = Vx XOR Vy.
+;; Performs a bitwise exclusive OR on the values of Vx and Vy, then stores the result in Vx. An exclusive OR compares the corrseponding bits from two values, and if the bits are not both the same, then the corresponding bit in the result is set to 1. Otherwise, it is 0.
+(defun op-8XY3 (chip-8 &key vx vy &allow-other-keys)
+  (setf (vx chip-8 vx)
+	(logxor (vx chip-8 vx)
+		(vx chip-8 vy))))
+
+;; 8xy4 - ADD Vx, Vy
+;; Set Vx = Vx + Vy, set VF = carry.
+;; The values of Vx and Vy are added together. If the result is greater than 8 bits (i.e., > 255,) VF is set to 1, otherwise 0. Only the lowest 8 bits of the result are kept, and stored in Vx.
+(defun op-8XY4 (chip-8 &key vx vy &allow-other-keys)
+  (let ((sum (+ (vx chip-8 vx)
+		(vx chip-8 vy))))
+    (setf (vx chip-8 vx)
+	  (logand #x00ff sum))
+    (setf (vx chip-8 #xf) (if (> sum 255)
+			      1
+			      0))))
+
+;; 8xy5 - SUB Vx, Vy
+;; Set Vx = Vx - Vy, set VF = NOT borrow.
+;; If Vx > Vy, then VF is set to 1, otherwise 0. Then Vy is subtracted from Vx, and the results stored in Vx.
+(defun op-8XY5 (chip-8 &key vx vy &allow-other-keys)
+  (let ((s (- (vx chip-8 vx)
+	      (vx chip-8 vy))))
+    (setf (vx chip-8 #xf)
+	  (if (> (vx chip-8 vx)
+		 (vx chip-8 vy))
+	      1
+	      0))
+    (setf (vx chip-8 vx)
+	  (mod s 256))))
+
+
+;; 8xy6 - SHR Vx {, Vy}
+;; Set Vx = Vx SHR 1.
+;; If the least-significant bit of Vx is 1, then VF is set to 1, otherwise 0. Then Vx is divided by 2.
+(defun op-8XY6 (chip-8 &key vx &allow-other-keys)
+  (setf (vx chip-8 vx)
+	(truncate (/ (vx chip-8 vx) 2)))
+  (setf (vx chip-8 #xf)
+	(if (= #b00000001 (logand #b00000001 (vx chip-8 vx)))
+	    1
+	    0)))
+
+;; 8xy7 - SUBN Vx, Vy
+;; Set Vx = Vy - Vx, set VF = NOT borrow.
+;; If Vy > Vx, then VF is set to 1, otherwise 0. Then Vx is subtracted from Vy, and the results stored in Vx.
+(defun op-8XY7 (chip-8 &key vx vy &allow-other-keys)
+  (let ((s (- (vx chip-8 vy)
+	      (vx chip-8 vx))))
+    (setf (vx chip-8 vx)
+	  (mod s 256))
+    (setf (vx chip-8 #xf) (if (> (vx chip-8 vy)
+				 (vx chip-8 vx))
+			      1
+			      0))))
+
+;; 8xyE - SHL Vx {, Vy}
+;; Set Vx = Vx SHL 1.
+;; If the most-significant bit of Vx is 1, then VF is set to 1, otherwise to 0. Then Vx is multiplied by 2.
+(defun op-8XYE (chip-8 &key vx &allow-other-keys)
+  (setf (vx chip-8 vx)
+	(mod (* (vx chip-8 vx) 2) 256))
+  (setf (vx chip-8 #xf)
+	(logand #b10000000 (vx chip-8 vx))))
+
+;; 9xy0 - SNE Vx, Vy
+;; Skip next instruction if Vx != Vy.
+;; The values of Vx and Vy are compared, and if they are not equal, the program counter is increased by 2.
+(defun op-9XY0 (chip-8 &key vx vy &allow-other-keys)
+  (when (/= (vx chip-8 vx)
+	    (vx chip-8 vy))
+    (incf (pc chip-8) 2)))
 
 (defun op-DXYN (chip-8 &key vx vy nnn &allow-other-keys)
   ;; todo handle wrapping appropriately
@@ -176,6 +326,44 @@
 		      (setf vf 1)))
 	finally (setf (vx chip-8 #xf) vf)))
 
+;; Fx1E - ADD I, Vx
+;; Set I = I + Vx.
+;; The values of I and Vx are added, and the results are stored in I.
+(defun op-FX1E (chip-8 &key vx &allow-other-keys)
+  (setf (index chip-8)
+	(+ (index chip-8)
+	   (vx chip-8 vx))))
+
+;; Fx33 - LD B, Vx
+;; Store BCD representation of Vx in memory locations I, I+1, and I+2.
+;; The interpreter takes the decimal value of Vx, and places the hundreds digit in memory at location in I, the tens digit at location I+1, and the ones digit at location I+2.
+(defun op-FX33 (chip-8 &key vx &allow-other-keys)
+  (let* ((n (vx chip-8 vx))
+	 (digits (reverse
+		  (loop repeat 3
+			collect (mod n 10)
+			do (setf n (truncate (/ n 10)))))))
+    (loop for digit in digits
+	  for i from 0
+	  do (setf (memory-at chip-8 (+ i (index chip-8)))
+		   digit))))
+
+;; Fx55 - LD [I], Vx
+;; Store registers V0 through Vx in memory starting at location I.
+;; The interpreter copies the values of registers V0 through Vx into memory, starting at the address in I.
+(defun op-FX55 (chip-8 &key vx &allow-other-keys)
+  (loop for o from 0 below vx
+	do (setf (memory-at chip-8 (+ (index chip-8) o))
+		 (vx chip-8 o))))
+
+;; Fx65 - LD Vx, [I]
+;; Read registers V0 through Vx from memory starting at location I.
+;; The interpreter reads values from memory starting at location I into registers V0 through Vx.
+(defun op-FX65 (chip-8 &key vx &allow-other-keys)
+  (loop for o from 0 below vx
+	do (setf (vx chip-8 o)
+		 (memory-at chip-8 (+ (index chip-8) o)))))
+
 (defun execute (chip-8 uint16)
   (let ((dins (decode uint16)))
     (destructuring-bind (&key opcode vx vy nnn) dins
@@ -185,7 +373,7 @@
 		:vy vy
 		:nnn nnn))))
 
-(defun step-program (chip-8 rom-file)
+(defun step-program (rom-file &key (chip-8 (make-instance 'chip-8 :display (make-instance 'display-mem))))
   (load-rom chip-8 rom-file)
   (reset-pc chip-8)
   (step chip-8))
@@ -196,7 +384,7 @@
     (execute chip-8 uint16)
     (print-display (display chip-8))))
 
-(defun run-program (chip-8 rom-file)
+(defun run-program (rom-file &key(chip-8 (make-instance 'chip-8 :display (make-instance 'display-mem))))
   (load-rom chip-8 rom-file)
   (reset-pc chip-8)
   (loop do (step chip-8)))

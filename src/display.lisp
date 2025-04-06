@@ -29,11 +29,12 @@
 	     (terpri))))
 
 (defun draw-pixel (display x y pixel)
-  (when (and (>= x 0)
-	     (>= y 0)
-	     (< x 64)
-	     (< y 32))
-    (with-slots (pixels) display
-      (let ((bit (logxor pixel (aref pixels x y))))
-	(setf (aref pixels x y) bit)
-	(logior pixel bit)))))
+  (logior pixel (if (and (>= x 0)
+			 (>= y 0)
+			 (< x 64)
+			 (< y 32))
+		    (with-slots (pixels) display
+		      (let ((bit (logxor pixel (aref pixels x y))))
+			(setf (aref pixels x y) bit)
+			bit))
+		    0)))
