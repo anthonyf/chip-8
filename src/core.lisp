@@ -1,13 +1,14 @@
 (uiop:define-package #:chip-8/core
   (:use #:cl)
-  (:mix #:chip-8/utils
-	#:chip-8/display
-	#:chip-8/display-mem)
+  (:mix-reexport #:chip-8/utils
+		 #:chip-8/display
+		 #:chip-8/display-mem)
   (:local-nicknames (#:a #:alexandria)
 		    (#:s #:serapeum))
   (:shadow #:step)
   (:export
    #:chip-8
+   #:pixels
    #:init-memory
    #:load-rom
    #:decode

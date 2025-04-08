@@ -33,8 +33,7 @@
 			 (>= y 0)
 			 (< x 64)
 			 (< y 32))
-		    (with-slots (pixels) display
-		      (let ((bit (logxor pixel (aref pixels x y))))
-			(setf (aref pixels x y) bit)
-			bit))
+		    (let ((bit (logxor pixel (pixels display x y))))
+		      (setf (pixels display x y) bit)
+		      bit)
 		    0)))
