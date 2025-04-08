@@ -2,7 +2,8 @@
   (:use #:cl)
   (:mix #:chip-8/display)
   (:export
-   #:display-mem))
+   #:display-mem
+   #:pixels))
 
 (in-package #:chip-8/display-mem)
 

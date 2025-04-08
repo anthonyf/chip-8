@@ -1,3 +1,5 @@
+;; rlwrap sbcl --load ncurses-dev.lisp
+
 (require :asdf)
 
 (defvar *console-io* *terminal-io*) ; we will need it later
