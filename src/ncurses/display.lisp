@@ -2,14 +2,13 @@
   (:use #:cl)
   (:shadowing-import-from #:chip-8 #:step)
   (:mix #:chip-8
-	#:chip-8/display-mem
 	#:charms)
   (:export #:run-with-ncurses
 	   #:ncurses-display))
 
 (in-package #:chip-8/ncurses/display)
 
-(defclass ncurses-display (display-mem)
+(defclass ncurses-display ()
   ())
 
 (defun run-with-ncurses (rom-file)
@@ -28,16 +27,18 @@
                     ((nil) nil)
                     ((#\q #\Q) (return-from driver-loop)))
 		  (step chip-8)
+		  (draw-screen display chip-8)
 		  (refresh-window *standard-window*)
 		  )))))
 
-(defmethod (setf pixels) (b (display ncurses-display) x y)
-  (call-next-method)
-  (move-cursor *standard-window* x y)
-  (with-restored-cursor *standard-window*
-    ;;(format t "x:~d y:~d pixel: ~s~%" x y(pixels display x y))
-    (write-char-at-cursor *standard-window*
-			  (if (= 1 (pixels display x y))
-			      #\*
-			      #\_)))
-  b)
+(defmethod draw-screen ((display ncurses-display) chip-8)
+  (loop for y from 0 below 32
+	do (loop for x from 0 below 64
+		 do (progn
+		      (move-cursor *standard-window* x y)
+		      (with-restored-cursor *standard-window*
+			;;(format t "x:~d y:~d pixel: ~s~%" x y(pixels display x y))
+			(write-char-at-cursor *standard-window*
+					      (if (= 1 (pixels chip-8 x y))
+						  #\*
+						  #\_)))))))

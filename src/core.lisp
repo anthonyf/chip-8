@@ -1,14 +1,15 @@
 (uiop:define-package #:chip-8/core
   (:use #:cl)
-  (:mix-reexport #:chip-8/utils
-		 #:chip-8/display
-		 #:chip-8/display-mem)
+  (:mix-reexport #:chip-8/utils)
   (:local-nicknames (#:a #:alexandria)
 		    (#:s #:serapeum))
   (:shadow #:step)
   (:export
    #:chip-8
    #:pixels
+   #:draw-pixel
+   #:clear-display
+   #:print-display
    #:init-memory
    #:load-rom
    #:decode
@@ -22,9 +23,14 @@
 
 (deftype uint12 () '(unsigned-byte 12))
 
+(defgeneric draw-screen (display chip-8))
+(defgeneric pixels (chip-8 x y))
+(defgeneric (setf pixels)(value chip-8 x y))
+
 (defclass chip-8 ()
   ((display :accessor display
 	    :initarg :display)
+   (pixels :initform (make-array '(64 32) :element-type 'bit))
    (memory :initform (make-array 4096 :element-type 'uint8 :fill-pointer 0 :initial-element 0)
 	   :accessor memory)
    (pc :accessor pc
@@ -40,6 +46,13 @@
    (sound-timer :type uint8)
    (vx :initform (make-array 16 :element-type 'uint8 :fill-pointer 0 :initial-element 0))))
 
+(defmethod pixels ((chip-8 chip-8) x y)
+  (with-slots (pixels) chip-8
+    (aref pixels x y)))
+
+(defmethod (setf pixels) (b (chip-8 chip-8) x y)
+  (with-slots (pixels) chip-8
+    (setf (aref pixels x y) b)))
 
 (defmethod (setf memory-at) (uint8 (chip-8 chip-8) index)
   "puts a uint8 into memory at index"
@@ -62,6 +75,33 @@
   (check-type i uint12)
   (with-slots (vx) chip-8
     (setf (aref vx i) value)))
+
+(defun clear-display (chip-8)
+  (loop for x from 0 below 64
+	do (loop for y from 0 below 32
+		 do (setf (pixels chip-8 x y) 0))))
+
+(defun print-display (chip-8)
+  (loop for y from 0 below 32
+	do (progn
+	     (loop for x from 0 below 64
+		   if (= 1 (pixels chip-8 x y))
+		     do (princ "#")
+		   else
+		     do (princ "_")
+		   end)
+	     (terpri))))
+
+(defun draw-pixel (chip-8 x y pixel)
+  (logior pixel (if (and (>= x 0)
+			 (>= y 0)
+			 (< x 64)
+			 (< y 32))
+		    (let ((bit (logxor pixel (pixels chip-8 x y))))
+		      (setf (pixels chip-8 x y) bit)
+		      bit)
+		    0)))
+
 
 (defun reset-pc (chip-8)
   (setf (pc chip-8) #x200))
@@ -152,7 +192,7 @@
   (setf (index chip-8) nnn))
 
 (defun op-00E0 (chip-8 &key &allow-other-keys)
-  (clear-display (display chip-8)))
+  (clear-display chip-8))
 
 ;; 00EE - RET
 ;; Return from a subroutine.
@@ -320,7 +360,7 @@
 	for byte = (memory-at chip-8 (+ y (index chip-8)))
 	do (loop for x from 0 below 8
 		 for b in (uint2s byte)
-		 do (when (= 1 (draw-pixel (display chip-8)
+		 do (when (= 1 (draw-pixel chip-8
 					   (+ (vx chip-8 vx) x)
 					   (+ (vx chip-8 vy) y)
 					   b))
@@ -374,7 +414,7 @@
 		:vy vy
 		:nnn nnn))))
 
-(defun step-program (rom-file &key (chip-8 (make-instance 'chip-8 :display (make-instance 'display-mem))))
+(defun step-program (rom-file &key chip-8)
   (load-rom chip-8 rom-file)
   (reset-pc chip-8)
   (step chip-8))
@@ -386,7 +426,8 @@
     ;;(print-display (display chip-8))
     ))
 
-(defun run-program (rom-file &key(chip-8 (make-instance 'chip-8 :display (make-instance 'display-mem))))
+(defun run-program (rom-file &key chip-8)
   (load-rom chip-8 rom-file)
   (reset-pc chip-8)
   (loop do (step chip-8)))
+

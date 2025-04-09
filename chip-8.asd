@@ -9,8 +9,6 @@
   :components ((:module "src"
                 :components
                 ((:file "utils")
-		 (:file "display")
-		 (:file "display-mem")
 		 (:file "core")
 		 (:file "disassembler")
 		 (:file "main"))))
@@ -36,7 +34,6 @@
   :components ((:module "tests"
                 :components
                 ((:file "utils")
-		 (:file "display")
 		 (:file "core")
 		 (:file "main"))))
   :description "Test system for chip-8"
