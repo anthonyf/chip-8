@@ -1,7 +1,7 @@
 (uiop:define-package #:chip-8/sdl-display
   (:use #:cl)
-  (:mix #:chip-8/display
-	#:chip-8/display-mem)
+  (:mix #:chip-8/core)
+  (:shadowing-import-from #:chip-8/core #:step)
   (:local-nicknames (#:s #:sdl2))
   (:export
    #:run-with-sdl-display
@@ -15,7 +15,7 @@
 (defvar *window*)
 (defvar *renderer*)
 
-(defclass sdl-display (display-mem)
+(defclass sdl-display ()
   ((window :initarg :window)
    (renderer :initarg :renderer)
    (scale :initarg :scale)))
