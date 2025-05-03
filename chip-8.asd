@@ -2,7 +2,7 @@
   :version "0.0.1"
   :author ""
   :license ""
-  :depends-on (#:sdl2
+  :depends-on (;;#:sdl2
 	       #:alexandria
 	       #:serapeum)
   :serial t
