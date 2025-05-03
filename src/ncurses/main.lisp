@@ -8,7 +8,5 @@
 (in-package #:chip-8/ncurses)
 
 (defun main ()
-  (let* ((rom-file #P"~/git/chip-8/ROMs/IBM Logo.ch8")
-	 (display (make-instance 'ncurses-display))
-	 (chip-8 (make-instance 'chip-8 :display display)))
-    (run-program rom-file :chip-8 chip-8 )))
+  (let* ((rom-file #P"~/git/chip-8/ROMs/IBM Logo.ch8"))
+    (run-with-ncurses rom-file)))

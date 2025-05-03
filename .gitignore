@@ -22,3 +22,5 @@
 /systems
 .DS_Store
 /systems/
+.qlot/
+*fasl
