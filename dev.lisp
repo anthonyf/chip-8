@@ -4,3 +4,5 @@
 (pushnew (uiop:getcwd)
 	 ql:*local-project-directories*
 	 :test #'equalp)
+
+(asdf:load-system "chip-8")
