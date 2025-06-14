@@ -1,3 +1,4 @@
+(require "asdf")
 
 (ql:quickload :qlot)
 (qlot:init (uiop:getcwd))
