@@ -4,6 +4,12 @@ This is a CHIP-8 emulator and disassembler written in Common Lisp.
 
 * Installation
 
+* Running Examples
+** IBM Logo with ncurses
+#+begin_src sh
+qlot exec sbcl --eval '(ql:quickload :chip-8/ncurses)' --eval '(chip-8/ncurses:main)'
+#+end_src
+
 * Resources
 
 ** [[https://tobiasvl.github.io/blog/write-a-chip-8-emulator/][Guide to making a CHIP-8 emulator]]
