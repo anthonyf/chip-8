@@ -7,7 +7,6 @@
   (:export
    #:chip-8
    #:pixels
-   #:draw-pixel
    #:clear-display
    #:print-display
    #:init-memory

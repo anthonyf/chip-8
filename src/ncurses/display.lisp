@@ -12,8 +12,26 @@
 (defparameter +min-width+ 64)
 (defparameter +min-height+ 32)
 
+;; Color pair IDs
+(defconstant +color-pair-foreground+ 1)
+(defconstant +color-pair-background+ 2)
+
+;; Configurable colors (use ncurses color constants)
+;; Available: COLOR_BLACK, COLOR_RED, COLOR_GREEN, COLOR_YELLOW,
+;;            COLOR_BLUE, COLOR_MAGENTA, COLOR_CYAN, COLOR_WHITE
+(defparameter *foreground-color* ll:COLOR_WHITE)
+(defparameter *background-color* ll:COLOR_BLACK)
+
 (defclass ncurses-display ()
   ())
+
+(defun init-colors ()
+  "Initialize color pairs for display."
+  (ll:start-color)
+  ;; Foreground pair: foreground color on foreground color (solid block)
+  (ll:init-pair +color-pair-foreground+ *foreground-color* *foreground-color*)
+  ;; Background pair: background color on background color (solid block)
+  (ll:init-pair +color-pair-background+ *background-color* *background-color*))
 
 (defun terminal-size-ok-p ()
   "Returns T if terminal is at least 64x32, NIL otherwise."
@@ -51,6 +69,7 @@
     (with-curses ()
       (disable-echoing)
       (enable-raw-input :interpret-control-characters t)
+      (init-colors)
       (unless (check-terminal-size)
         (return-from run-with-ncurses))
       (enable-non-blocking-mode *standard-window*)
@@ -67,15 +86,18 @@
 		  (refresh-window *standard-window*)
 		  )))))
 
+(defun draw-pixel (x y color)
+  (let ((color-pair (if (= 1 color)
+                        +color-pair-foreground+
+                        +color-pair-background+)))
+    (ll:attron (ll:color-pair color-pair))
+    (move-cursor *standard-window* x y)
+    (write-char-at-cursor *standard-window* #\Space)
+    (ll:attroff (ll:color-pair color-pair))))
+
 (defmethod draw-screen ((display ncurses-display) chip-8)
   (if (terminal-size-ok-p)
       (loop for y from 0 below 32
             do (loop for x from 0 below 64
-                     do (progn
-                          (move-cursor *standard-window* x y)
-                          (with-restored-cursor *standard-window*
-                            (write-char-at-cursor *standard-window*
-                                                  (if (= 1 (pixels chip-8 x y))
-                                                      #\*
-                                                      #\_))))))
+                     do (draw-pixel x y (pixels chip-8 x y))))
       (display-size-warning)))
