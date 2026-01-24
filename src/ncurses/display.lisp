@@ -15,23 +15,35 @@
 (defclass ncurses-display ()
   ())
 
-(defun check-terminal-size ()
-  "Check if terminal is at least 64x32. Returns T if OK, NIL if too small."
+(defun terminal-size-ok-p ()
+  "Returns T if terminal is at least 64x32, NIL otherwise."
+  (and (>= (ll:getmaxx ll:*stdscr*) +min-width+)
+       (>= (ll:getmaxy ll:*stdscr*) +min-height+)))
+
+(defun display-size-warning ()
+  "Display terminal size warning message."
   (let ((width (ll:getmaxx ll:*stdscr*))
         (height (ll:getmaxy ll:*stdscr*)))
-    (if (and (>= width +min-width+)
-             (>= height +min-height+))
-        t
-        (progn
-          (clear-window *standard-window*)
-          (move-cursor *standard-window* 0 0)
-          (write-string-at-cursor *standard-window*
-                                  (format nil "Terminal too small: ~dx~d (need ~dx~d). Press any key to exit."
-                                          width height +min-width+ +min-height+))
-          (refresh-window *standard-window*)
-          (disable-non-blocking-mode *standard-window*)
-          (get-char *standard-window*)
-          nil))))
+    (clear-window *standard-window*)
+    (move-cursor *standard-window* 0 0)
+    (write-string-at-cursor *standard-window*
+                            (format nil "Terminal too small: ~dx~d (need ~dx~d)"
+                                    width height +min-width+ +min-height+))
+    (refresh-window *standard-window*)))
+
+(defun check-terminal-size ()
+  "Check if terminal is at least 64x32. Returns T if OK, NIL if too small.
+   Displays error and waits for keypress before returning NIL."
+  (if (terminal-size-ok-p)
+      t
+      (progn
+        (display-size-warning)
+        (move-cursor *standard-window* 0 1)
+        (write-string-at-cursor *standard-window* "Press any key to exit.")
+        (refresh-window *standard-window*)
+        (disable-non-blocking-mode *standard-window*)
+        (get-char *standard-window*)
+        nil)))
 
 (defun run-with-ncurses (rom-file)
   (let* ((display (make-instance 'ncurses-display))
@@ -56,13 +68,14 @@
 		  )))))
 
 (defmethod draw-screen ((display ncurses-display) chip-8)
-  (loop for y from 0 below 32
-	do (loop for x from 0 below 64
-		 do (progn
-		      (move-cursor *standard-window* x y)
-		      (with-restored-cursor *standard-window*
-			;;(format t "x:~d y:~d pixel: ~s~%" x y(pixels display x y))
-			(write-char-at-cursor *standard-window*
-					      (if (= 1 (pixels chip-8 x y))
-						  #\*
-						  #\_)))))))
+  (if (terminal-size-ok-p)
+      (loop for y from 0 below 32
+            do (loop for x from 0 below 64
+                     do (progn
+                          (move-cursor *standard-window* x y)
+                          (with-restored-cursor *standard-window*
+                            (write-char-at-cursor *standard-window*
+                                                  (if (= 1 (pixels chip-8 x y))
+                                                      #\*
+                                                      #\_))))))
+      (display-size-warning)))
