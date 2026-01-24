@@ -1,12 +1,17 @@
-* Chip-8 
+#+title: Chip-8 
 
-** Usage
+This is a CHIP-8 emulator and disassembler written in Common Lisp.
 
-** Installation
+* Installation
 
-** Resources
+* Resources
 
-*** [[https://tobiasvl.github.io/blog/write-a-chip-8-emulator/][Guide to making a CHIP-8 emulator]]
-*** [[https://en.wikipedia.org/wiki/CHIP-8][Wikipedia]]
+** [[https://tobiasvl.github.io/blog/write-a-chip-8-emulator/][Guide to making a CHIP-8 emulator]]
+** [[https://en.wikipedia.org/wiki/CHIP-8][Wikipedia]]
+** [[https://github.com/JohnEarnest/Octo/blob/gh-pages/docs/XO-ChipSpecification.md#bitplanes][XO-Chip Extensions]]
 
-** 
+* Goals
+** Lispy language for building programs, including macros.
+** Support [[https://github.com/JohnEarnest/Octo/blob/gh-pages/docs/XO-ChipSpecification.md#bitplanes][XO-Chip Extensions]]
+** Compile to Web
+Using ECL + WebAssembly
