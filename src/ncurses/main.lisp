@@ -3,7 +3,8 @@
   (:shadowing-import-from #:chip-8 #:step)
   (:mix #:chip-8
 	#:chip-8/ncurses/display)
-  (:export #:main))
+  (:export #:main
+	   #:run-with-ncurses))
 
 (in-package #:chip-8/ncurses)
 

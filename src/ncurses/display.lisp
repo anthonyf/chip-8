@@ -25,6 +25,9 @@
 (defclass ncurses-display ()
   ())
 
+;; Window for the main 64x32 graphics display
+(defvar *graphics-window* nil)
+
 (defun init-colors ()
   "Initialize color pairs for display."
   (ll:start-color)
@@ -72,32 +75,39 @@
       (init-colors)
       (unless (check-terminal-size)
         (return-from run-with-ncurses))
+      ;; Create graphics window (height, width, y, x)
+      (setf *graphics-window* (ll:newwin +min-height+ +min-width+ 0 0))
       (enable-non-blocking-mode *standard-window*)
-      (step-program rom-file :chip-8 chip-8)
-      (loop :named driver-loop
-	    :for c := (get-char *standard-window*
-				:ignore-error t)
-	    :do (progn
-		  (case c
-                    ((nil) nil)
-                    ((#\q #\Q) (return-from driver-loop)))
-		  (step chip-8)
-		  (draw-screen display chip-8)
-		  (refresh-window *standard-window*)
-		  )))))
+      (unwind-protect
+           (progn
+             (step-program rom-file :chip-8 chip-8)
+             (loop :named driver-loop
+                   :for c := (get-char *standard-window* :ignore-error t)
+                   :do (progn
+                         (case c
+                           ((nil) nil)
+                           ((#\q #\Q) (return-from driver-loop)))
+                         (step chip-8)
+                         (draw-screen display chip-8))))
+        ;; Cleanup
+        (when *graphics-window*
+          (ll:delwin *graphics-window*)
+          (setf *graphics-window* nil))))))
 
 (defun draw-pixel (x y color)
   (let ((color-pair (if (= 1 color)
                         +color-pair-foreground+
                         +color-pair-background+)))
-    (ll:attron (ll:color-pair color-pair))
-    (move-cursor *standard-window* x y)
-    (write-char-at-cursor *standard-window* #\Space)
-    (ll:attroff (ll:color-pair color-pair))))
+    (ll:wattron *graphics-window* (ll:color-pair color-pair))
+    (ll:wmove *graphics-window* y x)
+    (ll:waddch *graphics-window* (char-code #\Space))
+    (ll:wattroff *graphics-window* (ll:color-pair color-pair))))
 
 (defmethod draw-screen ((display ncurses-display) chip-8)
   (if (terminal-size-ok-p)
-      (loop for y from 0 below 32
-            do (loop for x from 0 below 64
-                     do (draw-pixel x y (pixels chip-8 x y))))
+      (progn
+        (loop for y from 0 below 32
+              do (loop for x from 0 below 64
+                       do (draw-pixel x y (pixels chip-8 x y))))
+        (ll:wrefresh *graphics-window*))
       (display-size-warning)))
