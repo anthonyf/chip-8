@@ -28,6 +28,57 @@ qlot exec sbcl --eval '(ql:quickload :chip-8/ncurses)' \
 | =IBM Logo.ch8=     | IBM logo demo      |
 | =test_opcode.ch8=  | Opcode test suite  |
 
+* Ncurses UI Mockup
+
+#+begin_example
+┌──────────────────────────────────────────────────────────────────┬─────────────────────────────┐
+│                                                                  │ ═══ Registers ═══          │
+│                                                                  │ V0: 00  V4: 00  V8: 00  VC: 00│
+│                                                                  │ V1: 00  V5: 00  V9: 00  VD: 00│
+│                         CHIP-8 Graphics                          │ V2: 00  V6: 00  VA: 00  VE: 00│
+│                            64 x 32                               │ V3: 00  V7: 00  VB: 00  VF: 00│
+│                                                                  │                             │
+│                                                                  │ I:  0000   PC: 0200        │
+│                                                                  │ DT: 00     ST: 00          │
+│                                                                  ├─────────────────────────────┤
+│                                                                  │ ═══ Stack ═══              │
+│                                                                  │ 0: 0000   4: 0000          │
+│                                                                  │ 1: 0000   5: 0000          │
+│                                                                  │ 2: 0000   6: 0000          │
+│                                                                  │ 3: 0000   7: 0000          │
+│                                                                  ├─────────────────────────────┤
+│                                                                  │ ═══ Disassembly ═══        │
+│                                                                  │ 01FE: CLS                  │
+│                                                                  │ 0200: LD V0, #12      ←    │
+│                                                                  │ 0202: LD V1, #34           │
+│                                                                  │ 0204: ADD V0, V1           │
+│                                                                  │ 0206: LD I, #300           │
+│                                                                  │ 0208: DRW V0, V1, 5        │
+│                                                                  │ 020A: JP #200              │
+│                                                                  │ 020C: ...                  │
+│                                                                  │ 020E: ...                  │
+│                                                                  │ 0210: ...                  │
+│                                                                  │ 0212: ...                  │
+│                                                                  │ 0214: ...                  │
+└──────────────────────────────────────────────────────────────────┴─────────────────────────────┤
+│ [q]uit  [p]ause  [s]tep  [c]ontinue  [r]eset                                                   │
+└────────────────────────────────────────────────────────────────────────────────────────────────┘
+#+end_example
+
+** Layout
+
+| Panel       | Width      | Height | Position (y, x) |
+|-------------+------------+--------+-----------------|
+| Graphics    |         64 |     32 | (0, 0)          |
+| Registers   |        ~30 |      9 | (0, 66)         |
+| Stack       |        ~30 |      6 | (9, 66)         |
+| Disassembly |        ~30 |     17 | (15, 66)        |
+| Menu bar    | full width |      1 | (32, 0)         |
+
+** Minimum terminal size
+
+96 columns x 34 rows
+
 * Resources
 
 ** [[https://tobiasvl.github.io/blog/write-a-chip-8-emulator/][Guide to making a CHIP-8 emulator]]
