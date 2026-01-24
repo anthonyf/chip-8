@@ -1,10 +1,15 @@
+(require 'asdf)
+
+(in-package #:asdf-user)
+
 (defsystem "chip-8"
   :version "0.0.1"
   :author ""
   :license ""
   :depends-on (;;#:sdl2
-	       #:alexandria
-	       #:serapeum)
+	       "uiop"
+	       "alexandria"
+	       "serapeum")
   :serial t
   :components ((:module "src"
                 :components
@@ -16,19 +21,9 @@
   :in-order-to ((test-op (test-op "chip-8/tests"))))
 
 
-(defsystem "chip-8/clog"
-  :depends-on (:chip-8
-	       :clog)
-  :serial t
-  :components ((:module "src"
-		:components
-		((:module "clog"
-		  :components
-		  ((:file "main")))))))
-
 (defsystem "chip-8/ncurses"
-  :depends-on (:chip-8
-	       :cl-charms)
+  :depends-on ("chip-8"
+	       "cl-charms")
   :serial t
   :components ((:module "src"
 		:components
