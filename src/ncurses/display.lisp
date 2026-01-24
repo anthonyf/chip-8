@@ -104,10 +104,7 @@
     (ll:wattroff *graphics-window* (ll:color-pair color-pair))))
 
 (defmethod draw-screen ((display ncurses-display) chip-8)
-  (if (terminal-size-ok-p)
-      (progn
-        (loop for y from 0 below 32
-              do (loop for x from 0 below 64
-                       do (draw-pixel x y (pixels chip-8 x y))))
-        (ll:wrefresh *graphics-window*))
-      (display-size-warning)))
+  (loop for y from 0 below 32
+        do (loop for x from 0 below 64
+                 do (draw-pixel x y (pixels chip-8 x y))))
+  (ll:wrefresh *graphics-window*))
