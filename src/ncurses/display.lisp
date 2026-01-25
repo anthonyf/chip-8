@@ -103,10 +103,8 @@
              ;; Load ROM and initialize
              (load-rom chip-8 rom-file)
              (reset-pc chip-8)
-             ;; Draw initial screen, registers, and menu
-             (draw-screen display chip-8)
-             (draw-registers chip-8)
-             (draw-menu-bar)
+             ;; Draw initial UI
+             (draw-ui display chip-8)
              ;; Main loop
              (loop :named driver-loop
                    :for c := (get-char *standard-window* :ignore-error t)
@@ -116,9 +114,7 @@
                            ((#\q #\Q) (return-from driver-loop))
                            ((#\s #\S) (setf *running-p* nil)
                                       (step chip-8)
-                                      (draw-screen display chip-8)
-                                      (draw-registers chip-8)
-                                      (draw-menu-bar))
+                                      (draw-ui display chip-8))
                            ((#\c #\C) (setf *running-p* t)
                                       (draw-menu-bar))
                            ((#\p #\P) (setf *running-p* nil)
@@ -126,12 +122,10 @@
                            ((#\r #\R) (load-rom chip-8 rom-file)
                                       (reset-pc chip-8)
                                       (clear-display chip-8)
-                                      (draw-screen display chip-8)
-                                      (draw-registers chip-8)))
+                                      (draw-ui display chip-8)))
                          (when *running-p*
                            (step chip-8)
-                           (draw-screen display chip-8)
-                           (draw-registers chip-8)))))
+                           (draw-ui display chip-8)))))
         ;; Cleanup
         (when *registers-window*
           (ll:delwin *registers-window*)
@@ -142,6 +136,12 @@
         (when *graphics-window*
           (ll:delwin *graphics-window*)
           (setf *graphics-window* nil))))))
+
+(defun draw-ui (display chip-8)
+  "Draw the entire UI: graphics, registers, and menu bar."
+  (draw-screen display chip-8)
+  (draw-registers chip-8)
+  (draw-menu-bar))
 
 (defun draw-menu-bar ()
   "Draw the menu bar with keyboard shortcuts."
