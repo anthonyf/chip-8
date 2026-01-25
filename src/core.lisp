@@ -15,7 +15,15 @@
    #:decode
    #:run-program
    #:step
-   #:step-program))
+   #:step-program
+   ;; Accessors for registers
+   #:vx
+   #:pc
+   #:index
+   #:sp
+   #:stack
+   #:delay-timer
+   #:sound-timer))
 
 (in-package #:chip-8/core)
 
@@ -42,8 +50,8 @@
    (stack :initform (make-array 16 :element-type 'uint16 :fill-pointer 0 :initial-element 0)
 	  :accessor stack)
    (sp :initform -1 :accessor sp)
-   (delay-timer :type uint8)
-   (sound-timer :type uint8)
+   (delay-timer :type uint8 :initform 0 :accessor delay-timer)
+   (sound-timer :type uint8 :initform 0 :accessor sound-timer)
    (vx :initform (make-array 16 :element-type 'uint8 :fill-pointer 0 :initial-element 0))))
 
 (defmethod pixels ((chip-8 chip-8) x y)

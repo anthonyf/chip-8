@@ -9,7 +9,12 @@
 
 (in-package #:chip-8/ncurses/display)
 
-(defparameter +min-width+ 64)
+(defparameter +graphics-width+ 64)
+(defparameter +graphics-height+ 32)
+(defparameter +right-panel-width+ 30)
+(defparameter +right-panel-x+ 65)  ; graphics width + 1 for separator
+(defparameter +registers-height+ 8)
+(defparameter +min-width+ 95)  ; 64 + 1 + 30
 (defparameter +min-height+ 33)  ; 32 for graphics + 1 for menu bar
 
 ;; Color pair IDs
@@ -30,6 +35,9 @@
 
 ;; Window for the menu bar
 (defvar *menu-window* nil)
+
+;; Window for the registers panel
+(defvar *registers-window* nil)
 
 ;; Emulator running state (nil = paused, t = running)
 (defvar *running-p* nil)
@@ -82,9 +90,11 @@
       (unless (check-terminal-size)
         (return-from run-with-ncurses))
       ;; Create graphics window (height, width, y, x)
-      (setf *graphics-window* (ll:newwin 32 +min-width+ 0 0))
+      (setf *graphics-window* (ll:newwin +graphics-height+ +graphics-width+ 0 0))
+      ;; Create registers window
+      (setf *registers-window* (ll:newwin +registers-height+ +right-panel-width+ 0 +right-panel-x+))
       ;; Create menu bar window at bottom
-      (setf *menu-window* (ll:newwin 1 +min-width+ 32 0))
+      (setf *menu-window* (ll:newwin 1 +min-width+ +graphics-height+ 0))
       (enable-non-blocking-mode *standard-window*)
       ;; Start running
       (setf *running-p* t)
@@ -93,8 +103,9 @@
              ;; Load ROM and initialize
              (load-rom chip-8 rom-file)
              (reset-pc chip-8)
-             ;; Draw initial screen and menu
+             ;; Draw initial screen, registers, and menu
              (draw-screen display chip-8)
+             (draw-registers chip-8)
              (draw-menu-bar)
              ;; Main loop
              (loop :named driver-loop
@@ -106,6 +117,7 @@
                            ((#\s #\S) (setf *running-p* nil)
                                       (step chip-8)
                                       (draw-screen display chip-8)
+                                      (draw-registers chip-8)
                                       (draw-menu-bar))
                            ((#\c #\C) (setf *running-p* t)
                                       (draw-menu-bar))
@@ -114,11 +126,16 @@
                            ((#\r #\R) (load-rom chip-8 rom-file)
                                       (reset-pc chip-8)
                                       (clear-display chip-8)
-                                      (draw-screen display chip-8)))
+                                      (draw-screen display chip-8)
+                                      (draw-registers chip-8)))
                          (when *running-p*
                            (step chip-8)
-                           (draw-screen display chip-8)))))
+                           (draw-screen display chip-8)
+                           (draw-registers chip-8)))))
         ;; Cleanup
+        (when *registers-window*
+          (ll:delwin *registers-window*)
+          (setf *registers-window* nil))
         (when *menu-window*
           (ll:delwin *menu-window*)
           (setf *menu-window* nil))
@@ -128,12 +145,38 @@
 
 (defun draw-menu-bar ()
   "Draw the menu bar with keyboard shortcuts."
-  (ll:wclear *menu-window*)
   (ll:wmove *menu-window* 0 0)
   (ll:waddstr *menu-window*
               (format nil "[q]uit  [~a]  [s]tep  [c]ontinue  [r]eset"
                       (if *running-p* "p]ause" "p]aused")))
   (ll:wrefresh *menu-window*))
+
+(defun draw-registers (chip-8)
+  "Draw the registers panel."
+  ;; Header
+  (ll:wmove *registers-window* 0 0)
+  (ll:waddstr *registers-window* "== Registers ==============")
+  ;; V registers in 4 columns
+  (loop for row from 0 below 4
+        do (ll:wmove *registers-window* (1+ row) 0)
+           (ll:waddstr *registers-window*
+                       (format nil "V~X:~2,'0X  V~X:~2,'0X  V~X:~2,'0X  V~X:~2,'0X"
+                               row (vx chip-8 row)
+                               (+ row 4) (vx chip-8 (+ row 4))
+                               (+ row 8) (vx chip-8 (+ row 8))
+                               (+ row 12) (vx chip-8 (+ row 12)))))
+  ;; Blank line
+  (ll:wmove *registers-window* 5 0)
+  (ll:waddstr *registers-window* "")
+  ;; I and PC
+  (ll:wmove *registers-window* 6 0)
+  (ll:waddstr *registers-window*
+              (format nil "I:~4,'0X   PC:~4,'0X" (index chip-8) (pc chip-8)))
+  ;; DT and ST
+  (ll:wmove *registers-window* 7 0)
+  (ll:waddstr *registers-window*
+              (format nil "DT:~2,'0X    ST:~2,'0X" (delay-timer chip-8) (sound-timer chip-8)))
+  (ll:wrefresh *registers-window*))
 
 (defun draw-pixel (x y color)
   (let ((color-pair (if (= 1 color)
