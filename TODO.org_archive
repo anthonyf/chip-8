@@ -1,0 +1,52 @@
+#    -*- mode: org -*-
+
+
+Archived entries from file /Users/anthonyfairchild/git/chip-8/TODO.org
+
+
+* DONE op-8XY6 (SHR) checks VF after modifying Vx
+:PROPERTIES:
+:ARCHIVE_TIME: 2026-01-25 Sun 14:54
+:ARCHIVE_FILE: ~/git/chip-8/TODO.org
+:ARCHIVE_OLPATH: Bugs
+:ARCHIVE_CATEGORY: TODO
+:ARCHIVE_TODO: DONE
+:END:
+The LSB should be captured from the original Vx value before shifting.
+Location: src/core.lisp:398
+
+
+* DONE op-8XYE (SHL) checks VF after modifying Vx
+:PROPERTIES:
+:ARCHIVE_TIME: 2026-01-25 Sun 14:54
+:ARCHIVE_FILE: ~/git/chip-8/TODO.org
+:ARCHIVE_OLPATH: Bugs
+:ARCHIVE_CATEGORY: TODO
+:ARCHIVE_TODO: DONE
+:END:
+The MSB should be captured from the original Vx value before shifting.
+Location: src/core.lisp:422
+
+
+* DONE op-8XY7 (SUBN) compares using modified Vx for VF
+:PROPERTIES:
+:ARCHIVE_TIME: 2026-01-25 Sun 14:54
+:ARCHIVE_FILE: ~/git/chip-8/TODO.org
+:ARCHIVE_OLPATH: Bugs
+:ARCHIVE_CATEGORY: TODO
+:ARCHIVE_TODO: DONE
+:END:
+The comparison for VF should use original Vx value, not the result.
+Location: src/core.lisp:409
+
+
+* DONE Replace magic number #x200 with +program-start+ constant
+:PROPERTIES:
+:ARCHIVE_TIME: 2026-01-25 Sun 14:54
+:ARCHIVE_FILE: ~/git/chip-8/TODO.org
+:ARCHIVE_OLPATH: Improvements
+:ARCHIVE_CATEGORY: TODO
+:ARCHIVE_TODO: DONE
+:END:
+The constant is defined but not used consistently throughout the code.
+
