@@ -9,15 +9,22 @@
 
 (in-package #:chip-8/ncurses/display)
 
+;; Primary dimensions
 (defparameter +graphics-width+ 64)
 (defparameter +graphics-height+ 32)
 (defparameter +right-panel-width+ 30)
-(defparameter +right-panel-x+ 65)  ; graphics width + 1 for separator
 (defparameter +registers-height+ 8)
 (defparameter +stack-height+ 5)
-(defparameter +stack-y+ 9)  ; below registers panel (with 1 line gap)
-(defparameter +min-width+ 95)  ; 64 + 1 + 30
-(defparameter +min-height+ 33)  ; 32 for graphics + 1 for menu bar
+(defparameter +menu-bar-height+ 1)
+(defparameter +panel-gap+ 1)
+(defparameter +separator-width+ 1)
+
+;; Derived positions
+(defparameter +right-panel-x+ (+ +graphics-width+ +separator-width+))
+(defparameter +stack-y+ (+ +registers-height+ +panel-gap+))
+(defparameter +menu-bar-y+ +graphics-height+)
+(defparameter +min-width+ (+ +graphics-width+ +separator-width+ +right-panel-width+))
+(defparameter +min-height+ (+ +graphics-height+ +menu-bar-height+))
 
 ;; Color pair IDs
 (defconstant +color-pair-foreground+ 1)
@@ -109,7 +116,7 @@
       (setf *stack-window* (ll:newwin +stack-height+ +right-panel-width+ +stack-y+ +right-panel-x+))
       (ll:wbkgd *stack-window* (ll:color-pair +color-pair-text+))
       ;; Create menu bar window at bottom
-      (setf *menu-window* (ll:newwin 1 +min-width+ +graphics-height+ 0))
+      (setf *menu-window* (ll:newwin +menu-bar-height+ +min-width+ +menu-bar-y+ 0))
       (ll:wbkgd *menu-window* (ll:color-pair +color-pair-text+))
       (enable-non-blocking-mode *standard-window*)
       ;; Start running
