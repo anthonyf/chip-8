@@ -12,6 +12,7 @@
    #:init-memory
    #:load-rom
    #:reset-pc
+   #:reset-state
    #:decode
    #:run-program
    #:step
@@ -40,7 +41,7 @@
   ((display :accessor display
 	    :initarg :display)
    (pixels :initform (make-array '(64 32) :element-type 'bit))
-   (memory :initform (make-array 4096 :element-type 'uint8 :fill-pointer 0 :initial-element 0)
+   (memory :initform (make-array 4096 :element-type 'uint8 :initial-element 0)
 	   :accessor memory)
    (pc :accessor pc
        :initform 0
@@ -48,12 +49,12 @@
    (index :type uint12
       :accessor index
       :initform 0)
-   (stack :initform (make-array 16 :element-type 'uint16 :fill-pointer 0 :initial-element 0)
+   (stack :initform (make-array 16 :element-type 'uint16 :initial-element 0)
 	  :accessor stack)
    (sp :initform -1 :accessor sp)
    (delay-timer :type uint8 :initform 0 :accessor delay-timer)
    (sound-timer :type uint8 :initform 0 :accessor sound-timer)
-   (vx :initform (make-array 16 :element-type 'uint8 :fill-pointer 0 :initial-element 0))))
+   (vx :initform (make-array 16 :element-type 'uint8 :initial-element 0))))
 
 (defmethod pixels ((chip-8 chip-8) x y)
   (with-slots (pixels) chip-8
@@ -114,6 +115,20 @@
 
 (defun reset-pc (chip-8)
   (setf (pc chip-8) #x200))
+
+(defun reset-state (chip-8)
+  "Reset registers, stack, and timers to initial values."
+  (with-slots (vx stack sp index delay-timer sound-timer) chip-8
+    ;; Clear V0-VF registers
+    (fill vx 0)
+    ;; Clear stack and reset stack pointer
+    (fill stack 0)
+    (setf sp -1)
+    ;; Clear index register
+    (setf index 0)
+    ;; Clear timers
+    (setf delay-timer 0)
+    (setf sound-timer 0)))
 
 (defun init-font-memory (chip-8 start-index)
   (let ((font-uint8s #(#xF0 #x90 #x90 #x90 #xF0	;; 0
