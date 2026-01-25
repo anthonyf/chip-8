@@ -15,7 +15,7 @@
 (defparameter +right-panel-x+ 65)  ; graphics width + 1 for separator
 (defparameter +registers-height+ 8)
 (defparameter +stack-height+ 5)
-(defparameter +stack-y+ 8)  ; below registers panel
+(defparameter +stack-y+ 9)  ; below registers panel (with 1 line gap)
 (defparameter +min-width+ 95)  ; 64 + 1 + 30
 (defparameter +min-height+ 33)  ; 32 for graphics + 1 for menu bar
 
