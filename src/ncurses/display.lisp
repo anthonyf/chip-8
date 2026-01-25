@@ -220,8 +220,10 @@
                                       (step chip-8))
                            ((#\c #\C) (setf *running-p* t))
                            ((#\p #\P) (setf *running-p* nil))
-                           ((#\r #\R) (load-rom chip-8 rom-file)
+                           ((#\r #\R) (setf *running-p* nil)
+                                      (load-rom chip-8 rom-file)
                                       (reset-pc chip-8)
+                                      (reset-state chip-8)
                                       (clear-display chip-8)))
                          (when *running-p*
                            (step chip-8))
