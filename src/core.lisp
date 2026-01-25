@@ -11,6 +11,7 @@
    #:print-display
    #:init-memory
    #:load-rom
+   #:reset-pc
    #:decode
    #:run-program
    #:step
