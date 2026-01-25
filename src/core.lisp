@@ -23,7 +23,8 @@
    #:sp
    #:stack
    #:delay-timer
-   #:sound-timer))
+   #:sound-timer
+   #:memory-at))
 
 (in-package #:chip-8/core)
 

@@ -24,6 +24,8 @@
 (defparameter +right-panel-x+ (+ +border-width+ +graphics-width+ +border-width+))
 (defparameter +registers-y+ +border-width+)
 (defparameter +stack-y+ (+ +registers-y+ +registers-height+ +border-width+))
+(defparameter +disassembly-y+ (+ +stack-y+ +stack-height+ +border-width+))
+(defparameter +disassembly-height+ (- +graphics-height+ +registers-height+ +stack-height+ 2))
 (defparameter +menu-bar-y+ (+ +border-width+ +graphics-height+ +border-width+))
 (defparameter +menu-bar-x+ +border-width+)
 
@@ -73,6 +75,9 @@
 ;; Window for the stack panel
 (defvar *stack-window* nil)
 
+;; Window for the disassembly panel
+(defvar *disassembly-window* nil)
+
 ;; Emulator running state (nil = paused, t = running)
 (defvar *running-p* nil)
 
@@ -92,7 +97,8 @@
         (bottom-edge (1- +min-height+))
         (separator-x (+ +graphics-width+ +border-width+))
         (menu-separator-y (+ +graphics-height+ +border-width+))
-        (stack-separator-y (1- +stack-y+)))
+        (stack-separator-y (1- +stack-y+))
+        (disassembly-separator-y (1- +disassembly-y+)))
     ;; Top border
     (ll:mvaddstr 0 0 (string +box-top-left+))
     (loop for x from 1 below separator-x
@@ -107,11 +113,15 @@
              (ll:mvaddstr y separator-x (string +box-vertical+))
              (ll:mvaddstr y right-edge (string +box-vertical+)))
     ;; Horizontal separator between registers and stack (right panel only)
-    ;; Use cross where it meets the vertical separator, tee-left at right edge
     (ll:mvaddstr stack-separator-y separator-x (string +box-tee-right+))
     (loop for x from (1+ separator-x) below right-edge
           do (ll:mvaddstr stack-separator-y x (string +box-horizontal+)))
     (ll:mvaddstr stack-separator-y right-edge (string +box-tee-left+))
+    ;; Horizontal separator between stack and disassembly (right panel only)
+    (ll:mvaddstr disassembly-separator-y separator-x (string +box-tee-right+))
+    (loop for x from (1+ separator-x) below right-edge
+          do (ll:mvaddstr disassembly-separator-y x (string +box-horizontal+)))
+    (ll:mvaddstr disassembly-separator-y right-edge (string +box-tee-left+))
     ;; Menu bar separator (with tee-up where vertical divider ends)
     (ll:mvaddstr menu-separator-y 0 (string +box-tee-right+))
     (loop for x from 1 below separator-x
@@ -183,6 +193,9 @@
       ;; Create stack window inside the frame
       (setf *stack-window* (ll:newwin +stack-height+ +right-panel-width+ +stack-y+ +right-panel-x+))
       (ll:wbkgd *stack-window* (ll:color-pair +color-pair-text+))
+      ;; Create disassembly window inside the frame
+      (setf *disassembly-window* (ll:newwin +disassembly-height+ +right-panel-width+ +disassembly-y+ +right-panel-x+))
+      (ll:wbkgd *disassembly-window* (ll:color-pair +color-pair-text+))
       ;; Create menu bar window inside the frame
       (setf *menu-window* (ll:newwin +menu-bar-height+ +menu-bar-width+ +menu-bar-y+ +menu-bar-x+))
       (ll:wbkgd *menu-window* (ll:color-pair +color-pair-text+))
@@ -220,6 +233,9 @@
         (when *stack-window*
           (ll:delwin *stack-window*)
           (setf *stack-window* nil))
+        (when *disassembly-window*
+          (ll:delwin *disassembly-window*)
+          (setf *disassembly-window* nil))
         (when *menu-window*
           (ll:delwin *menu-window*)
           (setf *menu-window* nil))
@@ -228,10 +244,11 @@
           (setf *graphics-window* nil))))))
 
 (defun draw-ui (display chip-8)
-  "Draw the entire UI: graphics, registers, stack, and menu bar."
+  "Draw the entire UI: graphics, registers, stack, disassembly, and menu bar."
   (draw-screen display chip-8)
   (draw-registers chip-8)
   (draw-stack chip-8)
+  (draw-disassembly chip-8)
   (draw-menu-bar)
   ;; Single screen update for all windows
   (ll:doupdate))
@@ -299,6 +316,29 @@
                                (if (= (sp chip-8) (+ row 12)) ">" " ")
                                (+ row 12) (aref (stack chip-8) (+ row 12)))))
   (ll:wnoutrefresh *stack-window*))
+
+(defun draw-disassembly (chip-8)
+  "Draw the disassembly panel showing instructions around PC."
+  (ll:werase *disassembly-window*)
+  ;; Header
+  (ll:wmove *disassembly-window* 0 0)
+  (ll:waddstr *disassembly-window* " == Disassembly =========")
+  ;; Show instructions around PC
+  (let* ((current-pc (pc chip-8))
+         (display-lines (1- +disassembly-height+))
+         (start-addr (max #x200 (- current-pc 4))))
+    (loop for row from 0 below display-lines
+          for addr = (+ start-addr (* row 2))
+          while (< addr #x1000)
+          do (ll:wmove *disassembly-window* (1+ row) 0)
+             (let* ((uint16 (logior (ash (memory-at chip-8 addr) 8)
+                                    (memory-at chip-8 (1+ addr))))
+                    (decoded (decode uint16))
+                    (diss (or (getf decoded :diss) "???"))
+                    (marker (if (= addr current-pc) ">" " ")))
+               (ll:waddstr *disassembly-window*
+                           (format nil "~A~3,'0X: ~A" marker addr diss)))))
+  (ll:wnoutrefresh *disassembly-window*))
 
 (defun draw-pixel (x y color)
   (let ((color-pair (if (= 1 color)
