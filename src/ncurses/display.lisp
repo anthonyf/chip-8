@@ -328,7 +328,7 @@
   ;; Show instructions around PC
   (let* ((current-pc (pc chip-8))
          (display-lines (1- +disassembly-height+))
-         (start-addr (max #x200 (- current-pc 4))))
+         (start-addr (max +program-start+ (- current-pc 4))))
     (loop for row from 0 below display-lines
           for addr = (+ start-addr (* row 2))
           while (< addr #x1000)

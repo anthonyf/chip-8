@@ -25,7 +25,8 @@
    #:stack
    #:delay-timer
    #:sound-timer
-   #:memory-at))
+   #:memory-at
+   #:+program-start+))
 
 (in-package #:chip-8/core)
 
@@ -114,7 +115,7 @@
 
 
 (defun reset-pc (chip-8)
-  (setf (pc chip-8) #x200))
+  (setf (pc chip-8) +program-start+))
 
 (defun reset-state (chip-8)
   "Reset registers, stack, and timers to initial values."
@@ -161,7 +162,7 @@
   (with-slots (memory) chip-8
     (with-open-file (in rom-file :direction :input :element-type 'uint8)
       (loop for uint8 = (read-byte in nil nil)
-	    for i from #x200
+	    for i from +program-start+
 	    while uint8
 	    do (setf (memory-at chip-8 i) uint8)))))
 
