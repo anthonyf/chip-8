@@ -10,7 +10,7 @@
 (in-package #:chip-8/ncurses/display)
 
 (defparameter +min-width+ 64)
-(defparameter +min-height+ 32)
+(defparameter +min-height+ 33)  ; 32 for graphics + 1 for menu bar
 
 ;; Color pair IDs
 (defconstant +color-pair-foreground+ 1)
@@ -27,6 +27,9 @@
 
 ;; Window for the main 64x32 graphics display
 (defvar *graphics-window* nil)
+
+;; Window for the menu bar
+(defvar *menu-window* nil)
 
 ;; Emulator running state (nil = paused, t = running)
 (defvar *running-p* nil)
@@ -79,17 +82,20 @@
       (unless (check-terminal-size)
         (return-from run-with-ncurses))
       ;; Create graphics window (height, width, y, x)
-      (setf *graphics-window* (ll:newwin +min-height+ +min-width+ 0 0))
+      (setf *graphics-window* (ll:newwin 32 +min-width+ 0 0))
+      ;; Create menu bar window at bottom
+      (setf *menu-window* (ll:newwin 1 +min-width+ 32 0))
       (enable-non-blocking-mode *standard-window*)
-      ;; Start paused
-      (setf *running-p* nil)
+      ;; Start running
+      (setf *running-p* t)
       (unwind-protect
            (progn
              ;; Load ROM and initialize
              (load-rom chip-8 rom-file)
              (reset-pc chip-8)
-             ;; Draw initial screen
+             ;; Draw initial screen and menu
              (draw-screen display chip-8)
+             (draw-menu-bar)
              ;; Main loop
              (loop :named driver-loop
                    :for c := (get-char *standard-window* :ignore-error t)
@@ -99,9 +105,12 @@
                            ((#\q #\Q) (return-from driver-loop))
                            ((#\s #\S) (setf *running-p* nil)
                                       (step chip-8)
-                                      (draw-screen display chip-8))
-                           ((#\c #\C) (setf *running-p* t))
-                           ((#\p #\P) (setf *running-p* nil))
+                                      (draw-screen display chip-8)
+                                      (draw-menu-bar))
+                           ((#\c #\C) (setf *running-p* t)
+                                      (draw-menu-bar))
+                           ((#\p #\P) (setf *running-p* nil)
+                                      (draw-menu-bar))
                            ((#\r #\R) (load-rom chip-8 rom-file)
                                       (reset-pc chip-8)
                                       (clear-display chip-8)
@@ -110,9 +119,21 @@
                            (step chip-8)
                            (draw-screen display chip-8)))))
         ;; Cleanup
+        (when *menu-window*
+          (ll:delwin *menu-window*)
+          (setf *menu-window* nil))
         (when *graphics-window*
           (ll:delwin *graphics-window*)
           (setf *graphics-window* nil))))))
+
+(defun draw-menu-bar ()
+  "Draw the menu bar with keyboard shortcuts."
+  (ll:wclear *menu-window*)
+  (ll:wmove *menu-window* 0 0)
+  (ll:waddstr *menu-window*
+              (format nil "[q]uit  [~a]  [s]tep  [c]ontinue  [r]eset"
+                      (if *running-p* "p]ause" "p]aused")))
+  (ll:wrefresh *menu-window*))
 
 (defun draw-pixel (x y color)
   (let ((color-pair (if (= 1 color)
