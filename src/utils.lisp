@@ -48,22 +48,18 @@
 
 
 (defun uint4s->int (&rest uint4s)
-  (loop with result = 0
-	for n in (reverse uint4s)
-	for i from 0 by 4
-	do (check-type n uint4)
-	do (setf result (logior result
-				(ash n i)))
-	finally (return result)))
+  (reduce (lambda (acc n)
+            (check-type n uint4)
+            (logior (ash acc 4) n))
+          uint4s
+          :initial-value 0))
 
 (defun uint8s->int (&rest uint8s)
-  (loop with result = 0
-	for n in (reverse uint8s)
-	for i from 0 by 8
-	do (check-type n uint8)
-	do (setf result (logior result
-				(ash n i)))
-	finally (return result)))
+  (reduce (lambda (acc n)
+            (check-type n uint8)
+            (logior (ash acc 8) n))
+          uint8s
+          :initial-value 0))
 
 (defun hex-digit (digit-char)
   (check-type digit-char standard-char)
