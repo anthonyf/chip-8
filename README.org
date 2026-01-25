@@ -2,6 +2,8 @@
 
 This is a CHIP-8 emulator and disassembler written in Common Lisp.
 
+See [[file:TODO.org][Todo Items]] for known issues and planned improvements.
+
 * Installation
 
 * Running Examples

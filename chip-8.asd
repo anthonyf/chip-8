@@ -9,7 +9,7 @@
   :depends-on (;;#:sdl2
 	       "uiop"
 	       "alexandria"
-	       "serapeum")
+	       "cl-ppcre")
   :serial t
   :components ((:module "src"
                 :components
