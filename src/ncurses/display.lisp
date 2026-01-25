@@ -339,7 +339,7 @@
                     (diss (or (getf decoded :diss) "???"))
                     (marker (if (= addr current-pc) ">" " ")))
                (ll:waddstr *disassembly-window*
-                           (format nil "~A~3,'0X: ~A" marker addr diss)))))
+                           (format nil "~A~3,'0X: ~4,'0X ~A" marker addr uint16 diss)))))
   (ll:wnoutrefresh *disassembly-window*))
 
 (defun draw-pixel (x y color)
