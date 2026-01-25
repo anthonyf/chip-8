@@ -9,22 +9,43 @@
 
 (in-package #:chip-8/ncurses/display)
 
-;; Primary dimensions
+;; Primary dimensions (content areas, not including borders)
 (defparameter +graphics-width+ 64)
 (defparameter +graphics-height+ 32)
-(defparameter +right-panel-width+ 30)
+(defparameter +right-panel-width+ 28)
 (defparameter +registers-height+ 8)
 (defparameter +stack-height+ 5)
 (defparameter +menu-bar-height+ 1)
-(defparameter +panel-gap+ 1)
-(defparameter +separator-width+ 1)
+(defparameter +border-width+ 1)
 
-;; Derived positions
-(defparameter +right-panel-x+ (+ +graphics-width+ +separator-width+))
-(defparameter +stack-y+ (+ +registers-height+ +panel-gap+))
-(defparameter +menu-bar-y+ +graphics-height+)
-(defparameter +min-width+ (+ +graphics-width+ +separator-width+ +right-panel-width+))
-(defparameter +min-height+ (+ +graphics-height+ +menu-bar-height+))
+;; Derived positions (accounting for borders)
+(defparameter +graphics-x+ +border-width+)
+(defparameter +graphics-y+ +border-width+)
+(defparameter +right-panel-x+ (+ +border-width+ +graphics-width+ +border-width+))
+(defparameter +registers-y+ +border-width+)
+(defparameter +stack-y+ (+ +registers-y+ +registers-height+ +border-width+))
+(defparameter +menu-bar-y+ (+ +border-width+ +graphics-height+ +border-width+))
+(defparameter +menu-bar-x+ +border-width+)
+
+;; Total dimensions (including borders)
+(defparameter +min-width+ (+ +border-width+ +graphics-width+ +border-width+
+                             +right-panel-width+ +border-width+))
+(defparameter +min-height+ (+ +border-width+ +graphics-height+ +border-width+
+                              +menu-bar-height+ +border-width+))
+(defparameter +menu-bar-width+ (- +min-width+ (* 2 +border-width+)))
+
+;; Box-drawing characters (ASCII for compatibility)
+(defparameter +box-horizontal+ #\-)
+(defparameter +box-vertical+ #\|)
+(defparameter +box-top-left+ #\+)
+(defparameter +box-top-right+ #\+)
+(defparameter +box-bottom-left+ #\+)
+(defparameter +box-bottom-right+ #\+)
+(defparameter +box-tee-right+ #\+)
+(defparameter +box-tee-left+ #\+)
+(defparameter +box-tee-down+ #\+)
+(defparameter +box-tee-up+ #\+)
+(defparameter +box-cross+ #\+)
 
 ;; Color pair IDs
 (defconstant +color-pair-foreground+ 1)
@@ -64,6 +85,51 @@
   (ll:init-pair +color-pair-background+ *background-color* *background-color*)
   ;; Text pair: foreground text on background (for text panels)
   (ll:init-pair +color-pair-text+ *foreground-color* *background-color*))
+
+(defun draw-frame ()
+  "Draw the frame around all windows using box-drawing characters."
+  (let ((right-edge (1- +min-width+))
+        (bottom-edge (1- +min-height+))
+        (separator-x (+ +graphics-width+ +border-width+))
+        (menu-separator-y (+ +graphics-height+ +border-width+))
+        (stack-separator-y (1- +stack-y+)))
+    ;; Top border
+    (ll:mvaddstr 0 0 (string +box-top-left+))
+    (loop for x from 1 below separator-x
+          do (ll:mvaddstr 0 x (string +box-horizontal+)))
+    (ll:mvaddstr 0 separator-x (string +box-tee-down+))
+    (loop for x from (1+ separator-x) below right-edge
+          do (ll:mvaddstr 0 x (string +box-horizontal+)))
+    (ll:mvaddstr 0 right-edge (string +box-top-right+))
+    ;; Left and right borders for graphics/panels area
+    (loop for y from 1 below menu-separator-y
+          do (ll:mvaddstr y 0 (string +box-vertical+))
+             (ll:mvaddstr y separator-x (string +box-vertical+))
+             (ll:mvaddstr y right-edge (string +box-vertical+)))
+    ;; Horizontal separator between registers and stack (right panel only)
+    ;; Use cross where it meets the vertical separator, tee-left at right edge
+    (ll:mvaddstr stack-separator-y separator-x (string +box-tee-right+))
+    (loop for x from (1+ separator-x) below right-edge
+          do (ll:mvaddstr stack-separator-y x (string +box-horizontal+)))
+    (ll:mvaddstr stack-separator-y right-edge (string +box-tee-left+))
+    ;; Menu bar separator (with tee-up where vertical divider ends)
+    (ll:mvaddstr menu-separator-y 0 (string +box-tee-right+))
+    (loop for x from 1 below separator-x
+          do (ll:mvaddstr menu-separator-y x (string +box-horizontal+)))
+    (ll:mvaddstr menu-separator-y separator-x (string +box-tee-up+))
+    (loop for x from (1+ separator-x) below right-edge
+          do (ll:mvaddstr menu-separator-y x (string +box-horizontal+)))
+    (ll:mvaddstr menu-separator-y right-edge (string +box-tee-left+))
+    ;; Left and right borders for menu bar area
+    (loop for y from (1+ menu-separator-y) below bottom-edge
+          do (ll:mvaddstr y 0 (string +box-vertical+))
+             (ll:mvaddstr y right-edge (string +box-vertical+)))
+    ;; Bottom border
+    (ll:mvaddstr bottom-edge 0 (string +box-bottom-left+))
+    (loop for x from 1 below right-edge
+          do (ll:mvaddstr bottom-edge x (string +box-horizontal+)))
+    (ll:mvaddstr bottom-edge right-edge (string +box-bottom-right+))
+    (ll:wnoutrefresh ll:*stdscr*)))
 
 (defun terminal-size-ok-p ()
   "Returns T if terminal is at least 64x32, NIL otherwise."
@@ -107,16 +173,18 @@
       (ll:clear)
       (unless (check-terminal-size)
         (return-from run-with-ncurses))
-      ;; Create graphics window (height, width, y, x)
-      (setf *graphics-window* (ll:newwin +graphics-height+ +graphics-width+ 0 0))
-      ;; Create registers window
-      (setf *registers-window* (ll:newwin +registers-height+ +right-panel-width+ 0 +right-panel-x+))
+      ;; Draw the frame first
+      (draw-frame)
+      ;; Create graphics window (height, width, y, x) inside the frame
+      (setf *graphics-window* (ll:newwin +graphics-height+ +graphics-width+ +graphics-y+ +graphics-x+))
+      ;; Create registers window inside the frame
+      (setf *registers-window* (ll:newwin +registers-height+ +right-panel-width+ +registers-y+ +right-panel-x+))
       (ll:wbkgd *registers-window* (ll:color-pair +color-pair-text+))
-      ;; Create stack window
+      ;; Create stack window inside the frame
       (setf *stack-window* (ll:newwin +stack-height+ +right-panel-width+ +stack-y+ +right-panel-x+))
       (ll:wbkgd *stack-window* (ll:color-pair +color-pair-text+))
-      ;; Create menu bar window at bottom
-      (setf *menu-window* (ll:newwin +menu-bar-height+ +min-width+ +menu-bar-y+ 0))
+      ;; Create menu bar window inside the frame
+      (setf *menu-window* (ll:newwin +menu-bar-height+ +menu-bar-width+ +menu-bar-y+ +menu-bar-x+))
       (ll:wbkgd *menu-window* (ll:color-pair +color-pair-text+))
       (enable-non-blocking-mode *standard-window*)
       ;; Start running
@@ -178,7 +246,7 @@
   "Draw the menu bar with keyboard shortcuts."
   (ll:wmove *menu-window* 0 0)
   (ll:waddstr *menu-window*
-              (format nil "[q]uit  [~a]  [s]tep  [c]ontinue  [r]eset"
+              (format nil " [q]uit  [~a  [s]tep  [c]ontinue  [r]eset"
                       (if *running-p* "p]ause" "p]aused")))
   (ll:wnoutrefresh *menu-window*))
 
@@ -186,12 +254,12 @@
   "Draw the registers panel."
   ;; Header
   (ll:wmove *registers-window* 0 0)
-  (ll:waddstr *registers-window* "== Registers ==============")
+  (ll:waddstr *registers-window* " == Registers =============")
   ;; V registers in 4 columns
   (loop for row from 0 below 4
         do (ll:wmove *registers-window* (1+ row) 0)
            (ll:waddstr *registers-window*
-                       (format nil "V~X:~2,'0X  V~X:~2,'0X  V~X:~2,'0X  V~X:~2,'0X"
+                       (format nil " V~X:~2,'0X  V~X:~2,'0X  V~X:~2,'0X  V~X:~2,'0X"
                                row (vx chip-8 row)
                                (+ row 4) (vx chip-8 (+ row 4))
                                (+ row 8) (vx chip-8 (+ row 8))
@@ -202,18 +270,18 @@
   ;; I and PC
   (ll:wmove *registers-window* 6 0)
   (ll:waddstr *registers-window*
-              (format nil "I:~4,'0X   PC:~4,'0X" (index chip-8) (pc chip-8)))
+              (format nil " I:~4,'0X   PC:~4,'0X" (index chip-8) (pc chip-8)))
   ;; DT and ST
   (ll:wmove *registers-window* 7 0)
   (ll:waddstr *registers-window*
-              (format nil "DT:~2,'0X    ST:~2,'0X" (delay-timer chip-8) (sound-timer chip-8)))
+              (format nil " DT:~2,'0X    ST:~2,'0X" (delay-timer chip-8) (sound-timer chip-8)))
   (ll:wnoutrefresh *registers-window*))
 
 (defun draw-stack (chip-8)
   "Draw the stack panel."
   ;; Header with current SP
   (ll:wmove *stack-window* 0 0)
-  (ll:waddstr *stack-window* (format nil "== Stack (SP:~X) ============" (sp chip-8)))
+  (ll:waddstr *stack-window* (format nil " == Stack (SP:~X) ==========" (sp chip-8)))
   ;; Stack entries in 4 columns, 4 rows
   ;; Format: 0:0000 4:0000 8:0000 C:0000
   ;;         1:0000 5:0000 9:0000 D:0000
@@ -222,7 +290,7 @@
   (loop for row from 0 below 4
         do (ll:wmove *stack-window* (1+ row) 0)
            (ll:waddstr *stack-window*
-                       (format nil "~A~X:~4,'0X ~A~X:~4,'0X ~A~X:~4,'0X ~A~X:~4,'0X"
+                       (format nil "~A~X:~4,'0X~A~X:~4,'0X~A~X:~4,'0X~A~X:~4,'0X"
                                (if (= (sp chip-8) row) ">" " ")
                                row (aref (stack chip-8) row)
                                (if (= (sp chip-8) (+ row 4)) ">" " ")
