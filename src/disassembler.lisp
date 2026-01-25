@@ -11,10 +11,10 @@
 (defun disassemble-file (rom-file)
   (with-open-file (in rom-file :direction :input :element-type 'uint8)
     (let ((bytes (loop for byte = (read-byte in nil nil)
-		       for i from #x200
+		       for i from +program-start+
 		       while byte
 		       collect byte)))
-      (loop for addr from #x200 by 2
+      (loop for addr from +program-start+ by 2
 	    for (b1 b2) on bytes by #'cddr
 	    for word = (uint8s->int b1 b2)
 	    for decoded = (decode word)

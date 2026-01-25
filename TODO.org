@@ -46,7 +46,7 @@ Set I = sprite addr for digit Vx.
 Location: src/core.lisp:437
 Comment says "todo handle wrapping appropriately".
 
-** TODO Replace magic number #x200 with +program-start+ constant
+** DONE Replace magic number #x200 with +program-start+ constant
 The constant is defined but not used consistently throughout the code.
 
 ** TODO Consider removing alexandria dependency
