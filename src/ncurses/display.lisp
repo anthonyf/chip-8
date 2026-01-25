@@ -116,9 +116,11 @@
                                       (step chip-8)
                                       (draw-ui display chip-8))
                            ((#\c #\C) (setf *running-p* t)
-                                      (draw-menu-bar))
+                                      (draw-menu-bar)
+                                      (ll:doupdate))
                            ((#\p #\P) (setf *running-p* nil)
-                                      (draw-menu-bar))
+                                      (draw-menu-bar)
+                                      (ll:doupdate))
                            ((#\r #\R) (load-rom chip-8 rom-file)
                                       (reset-pc chip-8)
                                       (clear-display chip-8)
@@ -141,7 +143,9 @@
   "Draw the entire UI: graphics, registers, and menu bar."
   (draw-screen display chip-8)
   (draw-registers chip-8)
-  (draw-menu-bar))
+  (draw-menu-bar)
+  ;; Single screen update for all windows
+  (ll:doupdate))
 
 (defun draw-menu-bar ()
   "Draw the menu bar with keyboard shortcuts."
@@ -149,7 +153,7 @@
   (ll:waddstr *menu-window*
               (format nil "[q]uit  [~a]  [s]tep  [c]ontinue  [r]eset"
                       (if *running-p* "p]ause" "p]aused")))
-  (ll:wrefresh *menu-window*))
+  (ll:wnoutrefresh *menu-window*))
 
 (defun draw-registers (chip-8)
   "Draw the registers panel."
@@ -176,7 +180,7 @@
   (ll:wmove *registers-window* 7 0)
   (ll:waddstr *registers-window*
               (format nil "DT:~2,'0X    ST:~2,'0X" (delay-timer chip-8) (sound-timer chip-8)))
-  (ll:wrefresh *registers-window*))
+  (ll:wnoutrefresh *registers-window*))
 
 (defun draw-pixel (x y color)
   (let ((color-pair (if (= 1 color)
@@ -191,4 +195,4 @@
   (loop for y from 0 below 32
         do (loop for x from 0 below 64
                  do (draw-pixel x y (pixels chip-8 x y))))
-  (ll:wrefresh *graphics-window*))
+  (ll:wnoutrefresh *graphics-window*))
