@@ -181,19 +181,85 @@
 			  :nnn (and nnn
 				    (apply #'uint4s->int (reverse nnn)))))))
 
-(defparameter *opcodes* (reverse (list "0NNN" "00E0" "00EE" "1NNN" "2NNN"
-				       "3XNN" "4XNN" "5XY0" "6XNN" "7XNN"
-				       "8XY0" "8XY1" "8XY2" "8XY3" "8XY4"
-				       "8XY5" "8XY6" "8XY7" "8XYE" "9XY0"
-				       "ANNN" "BNNN" "CXNN" "DXYN" "EX9E"
-				       "EXA1" "FX07" "FX0A" "FX15" "FX18"
-				       "FX1E" "FX29" "FX33" "FX55" "FX65")))
+(defparameter *opcodes*
+  (reverse
+   (list '("0NNN" "SYS addr"      "call machine code routine")
+         '("00E0" "CLS"           "clear display")
+         '("00EE" "RET"           "return from subroutine")
+         '("1NNN" "JP addr"       "jump to address")
+         '("2NNN" "CALL addr"     "call subroutine")
+         '("3XNN" "SE Vx, byte"   "skip if Vx = nn")
+         '("4XNN" "SNE Vx, byte"  "skip if Vx != nn")
+         '("5XY0" "SE Vx, Vy"     "skip if Vx = Vy")
+         '("6XNN" "LD Vx, byte"   "set Vx = nn")
+         '("7XNN" "ADD Vx, byte"  "set Vx = Vx + nn")
+         '("8XY0" "LD Vx, Vy"     "set Vx = Vy")
+         '("8XY1" "OR Vx, Vy"     "set Vx = Vx OR Vy")
+         '("8XY2" "AND Vx, Vy"    "set Vx = Vx AND Vy")
+         '("8XY3" "XOR Vx, Vy"    "set Vx = Vx XOR Vy")
+         '("8XY4" "ADD Vx, Vy"    "set Vx = Vx + Vy, VF = carry")
+         '("8XY5" "SUB Vx, Vy"    "set Vx = Vx - Vy, VF = NOT borrow")
+         '("8XY6" "SHR Vx {, Vy}" "set Vx = Vx SHR 1, VF = lsb")
+         '("8XY7" "SUBN Vx, Vy"   "set Vx = Vy - Vx, VF = NOT borrow")
+         '("8XYE" "SHL Vx {, Vy}" "set Vx = Vx SHL 1, VF = msb")
+         '("9XY0" "SNE Vx, Vy"    "skip if Vx != Vy")
+         '("ANNN" "LD I, addr"    "set I = nnn")
+         '("BNNN" "JP V0, addr"   "jump to nnn + V0")
+         '("CXNN" "RND Vx, byte"  "set Vx = random AND nn")
+         '("DXYN" "DRW Vx, Vy, n" "draw sprite at (Vx, Vy)")
+         '("EX9E" "SKP Vx"        "skip if key Vx pressed")
+         '("EXA1" "SKNP Vx"       "skip if key Vx not pressed")
+         '("FX07" "LD Vx, DT"     "set Vx = delay timer")
+         '("FX0A" "LD Vx, K"      "wait for key, store in Vx")
+         '("FX15" "LD DT, Vx"     "set delay timer = Vx")
+         '("FX18" "LD ST, Vx"     "set sound timer = Vx")
+         '("FX1E" "ADD I, Vx"     "set I = I + Vx")
+         '("FX29" "LD F, Vx"      "set I = sprite addr for digit Vx")
+         '("FX33" "LD B, Vx"      "store BCD of Vx at I, I+1, I+2")
+         '("FX55" "LD [I], Vx"    "store V0..Vx at I")
+         '("FX65" "LD Vx, [I]"    "load V0..Vx from I"))))
+
+(defun replace-all (string old new)
+  "Replace all occurrences of OLD with NEW in STRING."
+  (let ((pos (search old string)))
+    (if pos
+        (concatenate 'string
+                     (subseq string 0 pos)
+                     new
+                     (replace-all (subseq string (+ pos (length old))) old new))
+        string)))
+
+(defun disassembly-string (disassembly-str code)
+  "Replace placeholders in disassembly string with actual values from CODE.
+Vx -> V0-VF, Vy -> V0-VF, addr -> #nnn, byte -> #nn, n -> nibble"
+  (let* ((vx (getf code :vx))
+         (vy (getf code :vy))
+         (nnn (getf code :nnn))
+         (result disassembly-str))
+    ;; Replace Vx with actual register (e.g., "V5")
+    (when vx
+      (setf result (replace-all result "Vx" (format nil "V~X" vx))))
+    ;; Replace Vy with actual register (e.g., "VA")
+    (when vy
+      (setf result (replace-all result "Vy" (format nil "V~X" vy))))
+    ;; Replace addr with 3-digit hex address (e.g., "#200")
+    (when nnn
+      (setf result (replace-all result "addr" (format nil "#~3,'0X" nnn))))
+    ;; Replace byte with 2-digit hex (e.g., "#42")
+    (when nnn
+      (setf result (replace-all result "byte" (format nil "#~2,'0X" (logand nnn #xFF)))))
+    ;; Replace standalone "n" (nibble) at end for DRW instruction
+    (when (and nnn (search ", n" result))
+      (setf result (replace-all result ", n" (format nil ", ~X" (logand nnn #xF)))))
+    result))
 
 (defun decode (uint16)
-  (loop for opcode in *opcodes*
-	for m = (match-opcode opcode uint16)
+  (loop for (opcode-pattern disassembly-str description) in *opcodes*
+	for m = (match-opcode opcode-pattern uint16)
 	when m
-	  do (return m)))
+	  do (return (append m
+			     (list :desc description)
+			     (list :diss (disassembly-string disassembly-str m))))))
 
 ;; Set index
 (defun op-ANNN (chip-8 &key nnn &allow-other-keys)
@@ -415,7 +481,7 @@
 
 (defun execute (chip-8 uint16)
   (let ((dins (decode uint16)))
-    (destructuring-bind (&key opcode vx vy nnn) dins
+    (destructuring-bind (&key opcode vx vy nnn &allow-other-keys) dins
       (funcall (intern (concatenate 'string "OP-" opcode) :chip-8/core)
 		chip-8
 		:vx vx
