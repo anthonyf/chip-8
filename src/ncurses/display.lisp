@@ -14,6 +14,8 @@
 (defparameter +right-panel-width+ 30)
 (defparameter +right-panel-x+ 65)  ; graphics width + 1 for separator
 (defparameter +registers-height+ 8)
+(defparameter +stack-height+ 5)
+(defparameter +stack-y+ 8)  ; below registers panel
 (defparameter +min-width+ 95)  ; 64 + 1 + 30
 (defparameter +min-height+ 33)  ; 32 for graphics + 1 for menu bar
 
@@ -38,6 +40,9 @@
 
 ;; Window for the registers panel
 (defvar *registers-window* nil)
+
+;; Window for the stack panel
+(defvar *stack-window* nil)
 
 ;; Emulator running state (nil = paused, t = running)
 (defvar *running-p* nil)
@@ -93,6 +98,8 @@
       (setf *graphics-window* (ll:newwin +graphics-height+ +graphics-width+ 0 0))
       ;; Create registers window
       (setf *registers-window* (ll:newwin +registers-height+ +right-panel-width+ 0 +right-panel-x+))
+      ;; Create stack window
+      (setf *stack-window* (ll:newwin +stack-height+ +right-panel-width+ +stack-y+ +right-panel-x+))
       ;; Create menu bar window at bottom
       (setf *menu-window* (ll:newwin 1 +min-width+ +graphics-height+ 0))
       (enable-non-blocking-mode *standard-window*)
@@ -132,6 +139,9 @@
         (when *registers-window*
           (ll:delwin *registers-window*)
           (setf *registers-window* nil))
+        (when *stack-window*
+          (ll:delwin *stack-window*)
+          (setf *stack-window* nil))
         (when *menu-window*
           (ll:delwin *menu-window*)
           (setf *menu-window* nil))
@@ -140,9 +150,10 @@
           (setf *graphics-window* nil))))))
 
 (defun draw-ui (display chip-8)
-  "Draw the entire UI: graphics, registers, and menu bar."
+  "Draw the entire UI: graphics, registers, stack, and menu bar."
   (draw-screen display chip-8)
   (draw-registers chip-8)
+  (draw-stack chip-8)
   (draw-menu-bar)
   ;; Single screen update for all windows
   (ll:doupdate))
@@ -181,6 +192,30 @@
   (ll:waddstr *registers-window*
               (format nil "DT:~2,'0X    ST:~2,'0X" (delay-timer chip-8) (sound-timer chip-8)))
   (ll:wnoutrefresh *registers-window*))
+
+(defun draw-stack (chip-8)
+  "Draw the stack panel."
+  ;; Header with current SP
+  (ll:wmove *stack-window* 0 0)
+  (ll:waddstr *stack-window* (format nil "== Stack (SP:~X) ============" (sp chip-8)))
+  ;; Stack entries in 4 columns, 4 rows
+  ;; Format: 0:0000 4:0000 8:0000 C:0000
+  ;;         1:0000 5:0000 9:0000 D:0000
+  ;;         2:0000 6:0000 A:0000 E:0000
+  ;;         3:0000 7:0000 B:0000 F:0000
+  (loop for row from 0 below 4
+        do (ll:wmove *stack-window* (1+ row) 0)
+           (ll:waddstr *stack-window*
+                       (format nil "~A~X:~4,'0X ~A~X:~4,'0X ~A~X:~4,'0X ~A~X:~4,'0X"
+                               (if (= (sp chip-8) row) ">" " ")
+                               row (aref (stack chip-8) row)
+                               (if (= (sp chip-8) (+ row 4)) ">" " ")
+                               (+ row 4) (aref (stack chip-8) (+ row 4))
+                               (if (= (sp chip-8) (+ row 8)) ">" " ")
+                               (+ row 8) (aref (stack chip-8) (+ row 8))
+                               (if (= (sp chip-8) (+ row 12)) ">" " ")
+                               (+ row 12) (aref (stack chip-8) (+ row 12)))))
+  (ll:wnoutrefresh *stack-window*))
 
 (defun draw-pixel (x y color)
   (let ((color-pair (if (= 1 color)
