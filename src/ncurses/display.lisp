@@ -28,6 +28,9 @@
 ;; Window for the main 64x32 graphics display
 (defvar *graphics-window* nil)
 
+;; Emulator running state (nil = paused, t = running)
+(defvar *running-p* nil)
+
 (defun init-colors ()
   "Initialize color pairs for display."
   (ll:start-color)
@@ -78,17 +81,34 @@
       ;; Create graphics window (height, width, y, x)
       (setf *graphics-window* (ll:newwin +min-height+ +min-width+ 0 0))
       (enable-non-blocking-mode *standard-window*)
+      ;; Start paused
+      (setf *running-p* nil)
       (unwind-protect
            (progn
-             (step-program rom-file :chip-8 chip-8)
+             ;; Load ROM and initialize
+             (load-rom chip-8 rom-file)
+             (reset-pc chip-8)
+             ;; Draw initial screen
+             (draw-screen display chip-8)
+             ;; Main loop
              (loop :named driver-loop
                    :for c := (get-char *standard-window* :ignore-error t)
                    :do (progn
                          (case c
                            ((nil) nil)
-                           ((#\q #\Q) (return-from driver-loop)))
-                         (step chip-8)
-                         (draw-screen display chip-8))))
+                           ((#\q #\Q) (return-from driver-loop))
+                           ((#\s #\S) (setf *running-p* nil)
+                                      (step chip-8)
+                                      (draw-screen display chip-8))
+                           ((#\c #\C) (setf *running-p* t))
+                           ((#\p #\P) (setf *running-p* nil))
+                           ((#\r #\R) (load-rom chip-8 rom-file)
+                                      (reset-pc chip-8)
+                                      (clear-display chip-8)
+                                      (draw-screen display chip-8)))
+                         (when *running-p*
+                           (step chip-8)
+                           (draw-screen display chip-8)))))
         ;; Cleanup
         (when *graphics-window*
           (ll:delwin *graphics-window*)
