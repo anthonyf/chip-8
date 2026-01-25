@@ -22,6 +22,7 @@
 ;; Color pair IDs
 (defconstant +color-pair-foreground+ 1)
 (defconstant +color-pair-background+ 2)
+(defconstant +color-pair-text+ 3)
 
 ;; Configurable colors (use ncurses color constants)
 ;; Available: COLOR_BLACK, COLOR_RED, COLOR_GREEN, COLOR_YELLOW,
@@ -53,7 +54,9 @@
   ;; Foreground pair: foreground color on foreground color (solid block)
   (ll:init-pair +color-pair-foreground+ *foreground-color* *foreground-color*)
   ;; Background pair: background color on background color (solid block)
-  (ll:init-pair +color-pair-background+ *background-color* *background-color*))
+  (ll:init-pair +color-pair-background+ *background-color* *background-color*)
+  ;; Text pair: foreground text on background (for text panels)
+  (ll:init-pair +color-pair-text+ *foreground-color* *background-color*))
 
 (defun terminal-size-ok-p ()
   "Returns T if terminal is at least 64x32, NIL otherwise."
@@ -92,16 +95,22 @@
       (disable-echoing)
       (enable-raw-input :interpret-control-characters t)
       (init-colors)
+      ;; Set background color for the entire screen
+      (ll:wbkgd ll:*stdscr* (ll:color-pair +color-pair-text+))
+      (ll:clear)
       (unless (check-terminal-size)
         (return-from run-with-ncurses))
       ;; Create graphics window (height, width, y, x)
       (setf *graphics-window* (ll:newwin +graphics-height+ +graphics-width+ 0 0))
       ;; Create registers window
       (setf *registers-window* (ll:newwin +registers-height+ +right-panel-width+ 0 +right-panel-x+))
+      (ll:wbkgd *registers-window* (ll:color-pair +color-pair-text+))
       ;; Create stack window
       (setf *stack-window* (ll:newwin +stack-height+ +right-panel-width+ +stack-y+ +right-panel-x+))
+      (ll:wbkgd *stack-window* (ll:color-pair +color-pair-text+))
       ;; Create menu bar window at bottom
       (setf *menu-window* (ll:newwin 1 +min-width+ +graphics-height+ 0))
+      (ll:wbkgd *menu-window* (ll:color-pair +color-pair-text+))
       (enable-non-blocking-mode *standard-window*)
       ;; Start running
       (setf *running-p* t)
