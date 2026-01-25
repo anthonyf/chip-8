@@ -405,14 +405,11 @@ Vx -> V0-VF, Vy -> V0-VF, addr -> #nnn, byte -> #nn, n -> nibble"
 ;; Set Vx = Vy - Vx, set VF = NOT borrow.
 ;; If Vy > Vx, then VF is set to 1, otherwise 0. Then Vx is subtracted from Vy, and the results stored in Vx.
 (defun op-8XY7 (chip-8 &key vx vy &allow-other-keys)
-  (let ((s (- (vx chip-8 vy)
-	      (vx chip-8 vx))))
-    (setf (vx chip-8 vx)
-	  (mod s 256))
-    (setf (vx chip-8 #xf) (if (> (vx chip-8 vy)
-				 (vx chip-8 vx))
-			      1
-			      0))))
+  (let* ((vx-val (vx chip-8 vx))
+         (vy-val (vx chip-8 vy))
+         (not-borrow (if (> vy-val vx-val) 1 0)))
+    (setf (vx chip-8 vx) (mod (- vy-val vx-val) 256))
+    (setf (vx chip-8 #xf) not-borrow)))
 
 ;; 8xyE - SHL Vx {, Vy}
 ;; Set Vx = Vx SHL 1.

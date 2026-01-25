@@ -9,7 +9,7 @@ Location: src/core.lisp:398
 The MSB should be captured from the original Vx value before shifting.
 Location: src/core.lisp:422
 
-** TODO op-8XY7 (SUBN) compares using modified Vx for VF
+** DONE op-8XY7 (SUBN) compares using modified Vx for VF
 The comparison for VF should use original Vx value, not the result.
 Location: src/core.lisp:409
 
