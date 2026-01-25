@@ -238,10 +238,15 @@
 
 (defun draw-menu-bar ()
   "Draw the menu bar with keyboard shortcuts."
+  (ll:werase *menu-window*)
   (ll:wmove *menu-window* 0 0)
   (ll:waddstr *menu-window*
-              (format nil " [q]uit  [~a  [s]tep  [c]ontinue  [r]eset"
-                      (if *running-p* "p]ause" "p]aused")))
+              (format nil " [q]uit  ~a  [s]tep  [r]eset"
+                      (if *running-p* "[p]ause" "[c]ontinue")))
+  ;; Right-justified status
+  (let ((status (if *running-p* "Running" "Paused")))
+    (ll:wmove *menu-window* 0 (- +menu-bar-width+ (length status) 1))
+    (ll:waddstr *menu-window* status))
   (ll:wnoutrefresh *menu-window*))
 
 (defun draw-registers (chip-8)
