@@ -17,7 +17,7 @@ Run from Claude Code, launches a new terminal of the right size:
 
 #+begin_src sh
   osascript -e 'tell application "Terminal"
-      do script "cd ~/git/chip-8; qlot exec sbcl --disable-debugger --eval '\''(ql:quickload :chip-8/ncurses)'\'' --eval '\''(chip-8/ncurses:run-with-ncurses #P\"ROMs/IBM Logo.ch8\")'\'' --quit"
+      do script "cd '"$PWD"'; qlot exec sbcl --disable-debugger --eval '\''(ql:quickload :chip-8/ncurses)'\'' --eval '\''(chip-8/ncurses:run-with-ncurses #P\"ROMs/IBM Logo.ch8\")'\'' --quit"
       set number of columns of front window to 96
       set number of rows of front window to 36
       activate
