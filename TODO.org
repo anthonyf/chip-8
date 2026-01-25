@@ -1,0 +1,56 @@
+#+title: Todo Items
+
+* Bugs
+** TODO op-8XY6 (SHR) checks VF after modifying Vx
+The LSB should be captured from the original Vx value before shifting.
+Location: src/core.lisp:398
+
+** TODO op-8XYE (SHL) checks VF after modifying Vx
+The MSB should be captured from the original Vx value before shifting.
+Location: src/core.lisp:422
+
+** TODO op-8XY7 (SUBN) compares using modified Vx for VF
+The comparison for VF should use original Vx value, not the result.
+Location: src/core.lisp:409
+
+* Missing Opcodes
+** TODO Implement BNNN - JP V0, addr
+Jump to nnn + V0.
+
+** TODO Implement CXNN - RND Vx, byte
+Set Vx = random AND nn.
+
+** TODO Implement EX9E - SKP Vx
+Skip if key Vx pressed.
+
+** TODO Implement EXA1 - SKNP Vx
+Skip if key Vx not pressed.
+
+** TODO Implement FX07 - LD Vx, DT
+Set Vx = delay timer.
+
+** TODO Implement FX0A - LD Vx, K
+Wait for key, store in Vx.
+
+** TODO Implement FX15 - LD DT, Vx
+Set delay timer = Vx.
+
+** TODO Implement FX18 - LD ST, Vx
+Set sound timer = Vx.
+
+** TODO Implement FX29 - LD F, Vx
+Set I = sprite addr for digit Vx.
+
+* Improvements
+** TODO Handle display wrapping in op-DXYN
+Location: src/core.lisp:437
+Comment says "todo handle wrapping appropriately".
+
+** TODO Replace magic number #x200 with +program-start+ constant
+The constant is defined but not used consistently throughout the code.
+
+** TODO Consider removing alexandria dependency
+Only used for =a:define-constant= in one place. Could use =defconstant= instead.
+
+** TODO Implement 0NNN - SYS addr (optional)
+Machine code routine call. Usually ignored by modern interpreters.

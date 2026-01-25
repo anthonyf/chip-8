@@ -2,7 +2,7 @@
   (:use #:cl)
   (:mix-reexport #:chip-8/utils)
   (:local-nicknames (#:a #:alexandria)
-		    (#:s #:serapeum))
+		    (#:p #:cl-ppcre))
   (:shadow #:step)
   (:export
    #:chip-8
@@ -235,16 +235,6 @@
          '("FX55" "LD [I], Vx"    "store V0..Vx at I")
          '("FX65" "LD Vx, [I]"    "load V0..Vx from I"))))
 
-(defun replace-all (string old new)
-  "Replace all occurrences of OLD with NEW in STRING."
-  (let ((pos (search old string)))
-    (if pos
-        (concatenate 'string
-                     (subseq string 0 pos)
-                     new
-                     (replace-all (subseq string (+ pos (length old))) old new))
-        string)))
-
 (defun disassembly-string (disassembly-str code)
   "Replace placeholders in disassembly string with actual values from CODE.
 Vx -> V0-VF, Vy -> V0-VF, addr -> #nnn, byte -> #nn, n -> nibble"
@@ -254,19 +244,19 @@ Vx -> V0-VF, Vy -> V0-VF, addr -> #nnn, byte -> #nn, n -> nibble"
          (result disassembly-str))
     ;; Replace Vx with actual register (e.g., "V5")
     (when vx
-      (setf result (replace-all result "Vx" (format nil "V~X" vx))))
+      (setf result (p:regex-replace-all "Vx" result (format nil "V~X" vx))))
     ;; Replace Vy with actual register (e.g., "VA")
     (when vy
-      (setf result (replace-all result "Vy" (format nil "V~X" vy))))
+      (setf result (p:regex-replace-all "Vy" result (format nil "V~X" vy))))
     ;; Replace addr with 3-digit hex address (e.g., "#200")
     (when nnn
-      (setf result (replace-all result "addr" (format nil "#~3,'0X" nnn))))
+      (setf result (p:regex-replace-all "addr" result (format nil "#~3,'0X" nnn))))
     ;; Replace byte with 2-digit hex (e.g., "#42")
     (when nnn
-      (setf result (replace-all result "byte" (format nil "#~2,'0X" (logand nnn #xFF)))))
+      (setf result (p:regex-replace-all "byte" result (format nil "#~2,'0X" (logand nnn #xFF)))))
     ;; Replace standalone "n" (nibble) at end for DRW instruction
     (when (and nnn (search ", n" result))
-      (setf result (replace-all result ", n" (format nil ", ~X" (logand nnn #xF)))))
+      (setf result (p:regex-replace-all ", n" result (format nil ", ~X" (logand nnn #xF)))))
     result))
 
 (defun decode (uint16)
