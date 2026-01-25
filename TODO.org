@@ -1,17 +1,6 @@
 #+title: Todo Items
 
 * Bugs
-** DONE op-8XY6 (SHR) checks VF after modifying Vx
-The LSB should be captured from the original Vx value before shifting.
-Location: src/core.lisp:398
-
-** DONE op-8XYE (SHL) checks VF after modifying Vx
-The MSB should be captured from the original Vx value before shifting.
-Location: src/core.lisp:422
-
-** DONE op-8XY7 (SUBN) compares using modified Vx for VF
-The comparison for VF should use original Vx value, not the result.
-Location: src/core.lisp:409
 
 * Missing Opcodes
 ** TODO Implement BNNN - JP V0, addr
@@ -45,9 +34,6 @@ Set I = sprite addr for digit Vx.
 ** TODO Handle display wrapping in op-DXYN
 Location: src/core.lisp:437
 Comment says "todo handle wrapping appropriately".
-
-** DONE Replace magic number #x200 with +program-start+ constant
-The constant is defined but not used consistently throughout the code.
 
 ** TODO Consider removing alexandria dependency
 Only used for =a:define-constant= in one place. Could use =defconstant= instead.
