@@ -1,11 +1,11 @@
 #+title: Todo Items
 
 * Bugs
-** TODO op-8XY6 (SHR) checks VF after modifying Vx
+** DONE op-8XY6 (SHR) checks VF after modifying Vx
 The LSB should be captured from the original Vx value before shifting.
 Location: src/core.lisp:398
 
-** TODO op-8XYE (SHL) checks VF after modifying Vx
+** DONE op-8XYE (SHL) checks VF after modifying Vx
 The MSB should be captured from the original Vx value before shifting.
 Location: src/core.lisp:422
 

@@ -397,12 +397,9 @@ Vx -> V0-VF, Vy -> V0-VF, addr -> #nnn, byte -> #nn, n -> nibble"
 ;; Set Vx = Vx SHR 1.
 ;; If the least-significant bit of Vx is 1, then VF is set to 1, otherwise 0. Then Vx is divided by 2.
 (defun op-8XY6 (chip-8 &key vx &allow-other-keys)
-  (setf (vx chip-8 vx)
-	(truncate (/ (vx chip-8 vx) 2)))
-  (setf (vx chip-8 #xf)
-	(if (= #b00000001 (logand #b00000001 (vx chip-8 vx)))
-	    1
-	    0)))
+  (let ((lsb (logand 1 (vx chip-8 vx))))
+    (setf (vx chip-8 vx) (ash (vx chip-8 vx) -1))
+    (setf (vx chip-8 #xf) lsb)))
 
 ;; 8xy7 - SUBN Vx, Vy
 ;; Set Vx = Vy - Vx, set VF = NOT borrow.
@@ -421,10 +418,9 @@ Vx -> V0-VF, Vy -> V0-VF, addr -> #nnn, byte -> #nn, n -> nibble"
 ;; Set Vx = Vx SHL 1.
 ;; If the most-significant bit of Vx is 1, then VF is set to 1, otherwise to 0. Then Vx is multiplied by 2.
 (defun op-8XYE (chip-8 &key vx &allow-other-keys)
-  (setf (vx chip-8 vx)
-	(mod (* (vx chip-8 vx) 2) 256))
-  (setf (vx chip-8 #xf)
-	(logand #b10000000 (vx chip-8 vx))))
+  (let ((msb (if (logbitp 7 (vx chip-8 vx)) 1 0)))
+    (setf (vx chip-8 vx) (logand #xFF (ash (vx chip-8 vx) 1)))
+    (setf (vx chip-8 #xf) msb)))
 
 ;; 9xy0 - SNE Vx, Vy
 ;; Skip next instruction if Vx != Vy.
