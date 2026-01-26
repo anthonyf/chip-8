@@ -31,6 +31,9 @@ Set sound timer = Vx.
 Set I = sprite addr for digit Vx.
 
 * Improvements
+** TODO Use inverse video highlighting for PC in memory view
+Currently using ">" marker. Inverse video would be more visible.
+
 ** TODO Handle display wrapping in op-DXYN
 Location: src/core.lisp:437
 Comment says "todo handle wrapping appropriately".
