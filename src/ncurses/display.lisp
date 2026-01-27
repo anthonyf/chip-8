@@ -101,55 +101,54 @@
   ;; Text pair: foreground text on background (for text panels)
   (ll:init-pair +color-pair-text+ *foreground-color* *background-color*))
 
-(defun draw-frame ()
-  "Draw the frame around all windows using box-drawing characters."
-  (let ((right-edge (1- +min-width+))
-        (bottom-edge (1- +min-height+))
-        (separator-x (+ +graphics-width+ +border-width+))
-        (menu-separator-y (+ +graphics-height+ +border-width+))
-        (stack-separator-y (1- +stack-y+))
-        (disassembly-separator-y (1- +disassembly-y+)))
-    ;; Top border
-    (ll:mvaddstr 0 0 (string +box-top-left+))
-    (loop for x from 1 below separator-x
-          do (ll:mvaddstr 0 x (string +box-horizontal+)))
-    (ll:mvaddstr 0 separator-x (string +box-tee-down+))
-    (loop for x from (1+ separator-x) below right-edge
-          do (ll:mvaddstr 0 x (string +box-horizontal+)))
-    (ll:mvaddstr 0 right-edge (string +box-top-right+))
-    ;; Left and right borders for graphics/panels area
-    (loop for y from 1 below menu-separator-y
-          do (ll:mvaddstr y 0 (string +box-vertical+))
-             (ll:mvaddstr y separator-x (string +box-vertical+))
-             (ll:mvaddstr y right-edge (string +box-vertical+)))
-    ;; Horizontal separator between registers and stack (right panel only)
-    (ll:mvaddstr stack-separator-y separator-x (string +box-tee-right+))
-    (loop for x from (1+ separator-x) below right-edge
-          do (ll:mvaddstr stack-separator-y x (string +box-horizontal+)))
-    (ll:mvaddstr stack-separator-y right-edge (string +box-tee-left+))
-    ;; Horizontal separator between stack and disassembly (right panel only)
-    (ll:mvaddstr disassembly-separator-y separator-x (string +box-tee-right+))
-    (loop for x from (1+ separator-x) below right-edge
-          do (ll:mvaddstr disassembly-separator-y x (string +box-horizontal+)))
-    (ll:mvaddstr disassembly-separator-y right-edge (string +box-tee-left+))
-    ;; Menu bar separator (with tee-up where vertical divider ends)
-    (ll:mvaddstr menu-separator-y 0 (string +box-tee-right+))
-    (loop for x from 1 below separator-x
-          do (ll:mvaddstr menu-separator-y x (string +box-horizontal+)))
-    (ll:mvaddstr menu-separator-y separator-x (string +box-tee-up+))
-    (loop for x from (1+ separator-x) below right-edge
-          do (ll:mvaddstr menu-separator-y x (string +box-horizontal+)))
-    (ll:mvaddstr menu-separator-y right-edge (string +box-tee-left+))
-    ;; Left and right borders for menu bar area
-    (loop for y from (1+ menu-separator-y) below bottom-edge
-          do (ll:mvaddstr y 0 (string +box-vertical+))
-             (ll:mvaddstr y right-edge (string +box-vertical+)))
+;;; Generic Box Drawing
+
+(defun draw-box (x y width height &key title title-extra)
+  "Draw a box at screen position (x, y) with given dimensions.
+   The box includes its borders in the width/height.
+
+   Optional TITLE appears after '+-- ' in the top border.
+   Optional TITLE-EXTRA appears after ': ' following the title.
+
+   Example with title=\"Registers\" and title-extra=\"V0=FF\":
+   +-- Registers: V0=FF --------+
+   |                            |
+   +----------------------------+
+
+   Example with just title=\"Memory\":
+   +-- Memory ------------------+
+   |                            |
+   +----------------------------+"
+  (let ((right-edge (+ x width -1))
+        (bottom-edge (+ y height -1)))
+    ;; Top border with optional title
+    (ll:mvaddch y x (char-code +box-top-left+))
+    (let ((title-start (1+ x))
+          (title-text (cond
+                        ((and title title-extra)
+                         (format nil "-- ~A: ~A " title title-extra))
+                        (title
+                         (format nil "-- ~A " title))
+                        (t nil))))
+      (if title-text
+          (progn
+            (ll:mvaddstr y title-start title-text)
+            (loop for tx from (+ title-start (length title-text)) below right-edge
+                  do (ll:mvaddch y tx (char-code +box-horizontal+))))
+          (loop for tx from title-start below right-edge
+                do (ll:mvaddch y tx (char-code +box-horizontal+)))))
+    (ll:mvaddch y right-edge (char-code +box-top-right+))
+
+    ;; Left and right borders
+    (loop for ty from (1+ y) below bottom-edge
+          do (ll:mvaddch ty x (char-code +box-vertical+))
+             (ll:mvaddch ty right-edge (char-code +box-vertical+)))
+
     ;; Bottom border
-    (ll:mvaddstr bottom-edge 0 (string +box-bottom-left+))
-    (loop for x from 1 below right-edge
-          do (ll:mvaddstr bottom-edge x (string +box-horizontal+)))
-    (ll:mvaddstr bottom-edge right-edge (string +box-bottom-right+))
-    (ll:wnoutrefresh ll:*stdscr*)))
+    (ll:mvaddch bottom-edge x (char-code +box-bottom-left+))
+    (loop for tx from (1+ x) below right-edge
+          do (ll:mvaddch bottom-edge tx (char-code +box-horizontal+)))
+    (ll:mvaddch bottom-edge right-edge (char-code +box-bottom-right+))))
 
 (defun terminal-size-ok-p ()
   "Returns T if terminal is at least 64x32, NIL otherwise."
@@ -194,8 +193,6 @@
       (ll:clear)
       (unless (check-terminal-size)
         (return-from run-with-ncurses))
-      ;; Draw the frame first
-      (draw-frame)
       ;; Create graphics window (height, width, y, x) inside the frame
       (setf *graphics-window* (ll:newwin +graphics-height+ +graphics-width+ +graphics-y+ +graphics-x+))
       ;; Create registers window inside the frame
@@ -233,18 +230,22 @@
                    :do (progn
                          (if *memory-view-p*
                              ;; Memory view key handling
-                             (case c
-                               ((nil) nil)
-                               ((#\q #\Q) (return-from driver-loop))
-                               ((#\m #\M) (toggle-memory-view))
-                               ;; Page Down
-                               ((#.(code-char ll:KEY_NPAGE)) (memory-view-page-down chip-8))
-                               ;; Page Up
-                               ((#.(code-char ll:KEY_PPAGE)) (memory-view-page-up))
-                               ;; Down arrow
-                               ((#.(code-char ll:KEY_DOWN)) (memory-view-scroll-down chip-8))
-                               ;; Up arrow
-                               ((#.(code-char ll:KEY_UP)) (memory-view-scroll-up)))
+                             (cond
+                               ((null c) nil)
+                               ((member c '(#\q #\Q)) (return-from driver-loop))
+                               ((member c '(#\m #\M)) (toggle-memory-view))
+                               ;; Page Down (KEY_NPAGE = 338)
+                               ((and c (= (char-code c) ll:KEY_NPAGE))
+                                (memory-view-page-down chip-8))
+                               ;; Page Up (KEY_PPAGE = 339)
+                               ((and c (= (char-code c) ll:KEY_PPAGE))
+                                (memory-view-page-up))
+                               ;; Down arrow (KEY_DOWN = 258)
+                               ((and c (= (char-code c) ll:KEY_DOWN))
+                                (memory-view-scroll-down chip-8))
+                               ;; Up arrow (KEY_UP = 259)
+                               ((and c (= (char-code c) ll:KEY_UP))
+                                (memory-view-scroll-up)))
                              ;; Normal view key handling
                              (case c
                                ((nil) nil)
@@ -282,79 +283,95 @@
           (ll:delwin *graphics-window*)
           (setf *graphics-window* nil))))))
 
-(defun draw-ui (display chip-8)
-  "Draw the entire UI: graphics, registers, stack, disassembly, and menu bar.
-   Note: Frames are drawn only when switching views (see toggle-memory-view),
-   not every frame, to avoid flickering."
+(defun draw-all-frames (chip-8)
+  "Draw all panel frames to stdscr."
   (if *memory-view-p*
-      (draw-memory-view chip-8)
+      ;; Memory view frame
+      (draw-memory-view-frame chip-8)
+      ;; Normal view frames
       (progn
-        (draw-screen display chip-8)
-        (draw-registers chip-8)
-        (draw-stack chip-8)
-        (draw-disassembly chip-8)))
-  (draw-menu-bar)
-  ;; Single screen update for all windows
+        ;; Graphics frame
+        (draw-box 0 0 (+ +graphics-width+ 2) (+ +graphics-height+ 2)
+                  :title "Display" :title-extra "64x32")
+        ;; Registers frame
+        (draw-box (1- +right-panel-x+) (1- +registers-y+)
+                  (+ +right-panel-width+ 2) (+ +registers-height+ 2)
+                  :title "Registers")
+        ;; Stack frame
+        (draw-box (1- +right-panel-x+) (1- +stack-y+)
+                  (+ +right-panel-width+ 2) (+ +stack-height+ 2)
+                  :title "Stack" :title-extra (format nil "SP:~X" (sp chip-8)))
+        ;; Disassembly frame
+        (draw-box (1- +right-panel-x+) (1- +disassembly-y+)
+                  (+ +right-panel-width+ 2) (+ +disassembly-height+ 2)
+                  :title "Disassembly")))
+  ;; Menu bar frame (always shown)
+  (let ((status (if *memory-view-p*
+                    "Memory View"
+                    (if *running-p* "Running" "Paused"))))
+    (draw-box 0 (1- +menu-bar-y+)
+              +min-width+ (+ +menu-bar-height+ 2)
+              :title status)))
+
+(defun draw-ui (display chip-8)
+  "Draw the entire UI: frames first to stdscr, then content to windows."
+  ;; Step 1: Draw all frames to stdscr
+  (draw-all-frames chip-8)
+  ;; Step 2: Refresh stdscr so frames are registered
+  (ll:wnoutrefresh ll:*stdscr*)
+  ;; Step 3: Draw content to windows (which overlay stdscr)
+  (if *memory-view-p*
+      (draw-memory-view-content chip-8)
+      (progn
+        (draw-screen-content display chip-8)
+        (draw-registers-content chip-8)
+        (draw-stack-content chip-8)
+        (draw-disassembly-content chip-8)))
+  (draw-menu-bar-content)
+  ;; Step 4: Final screen update
   (ll:doupdate))
 
-(defun draw-menu-bar ()
-  "Draw the menu bar with keyboard shortcuts."
+(defun draw-menu-bar-content ()
+  "Draw the menu bar content (no frame)."
   (ll:werase *menu-window*)
   (ll:wmove *menu-window* 0 0)
   (if *memory-view-p*
       ;; Memory view menu
-      (ll:waddstr *menu-window* " [q]uit  [m]emory:close  [PgUp/Dn] page  [Up/Dn] scroll")
+      (ll:waddstr *menu-window* "[q]uit  [m]emory:close  [PgUp/Dn] page  [Up/Dn] scroll")
       ;; Normal view menu
       (ll:waddstr *menu-window*
-                  (format nil " [q]uit  ~a  [s]tep  [r]eset  [m]emory"
+                  (format nil "[q]uit  ~a  [s]tep  [r]eset  [m]emory"
                           (if *running-p* "[p]ause" "[c]ontinue"))))
-  ;; Right-justified status
-  (let ((status (if *memory-view-p*
-                    "Memory View"
-                    (if *running-p* "Running" "Paused"))))
-    (ll:wmove *menu-window* 0 (- +menu-bar-width+ (length status) 1))
-    (ll:waddstr *menu-window* status))
   (ll:wnoutrefresh *menu-window*))
 
-(defun draw-registers (chip-8)
-  "Draw the registers panel."
-  ;; Header
-  (ll:wmove *registers-window* 0 0)
-  (ll:waddstr *registers-window* " == Registers =============")
+(defun draw-registers-content (chip-8)
+  "Draw the registers panel content (no frame)."
+  (ll:werase *registers-window*)
   ;; V registers in 4 columns
   (loop for row from 0 below 4
-        do (ll:wmove *registers-window* (1+ row) 0)
+        do (ll:wmove *registers-window* row 0)
            (ll:waddstr *registers-window*
-                       (format nil " V~X:~2,'0X  V~X:~2,'0X  V~X:~2,'0X  V~X:~2,'0X"
+                       (format nil "V~X:~2,'0X  V~X:~2,'0X  V~X:~2,'0X  V~X:~2,'0X"
                                row (vx chip-8 row)
                                (+ row 4) (vx chip-8 (+ row 4))
                                (+ row 8) (vx chip-8 (+ row 8))
                                (+ row 12) (vx chip-8 (+ row 12)))))
-  ;; Blank line
-  (ll:wmove *registers-window* 5 0)
-  (ll:waddstr *registers-window* "")
   ;; I and PC
+  (ll:wmove *registers-window* 5 0)
+  (ll:waddstr *registers-window*
+              (format nil "I:~4,'0X   PC:~4,'0X" (index chip-8) (pc chip-8)))
+  ;; DT and ST
   (ll:wmove *registers-window* 6 0)
   (ll:waddstr *registers-window*
-              (format nil " I:~4,'0X   PC:~4,'0X" (index chip-8) (pc chip-8)))
-  ;; DT and ST
-  (ll:wmove *registers-window* 7 0)
-  (ll:waddstr *registers-window*
-              (format nil " DT:~2,'0X    ST:~2,'0X" (delay-timer chip-8) (sound-timer chip-8)))
+              (format nil "DT:~2,'0X    ST:~2,'0X" (delay-timer chip-8) (sound-timer chip-8)))
   (ll:wnoutrefresh *registers-window*))
 
-(defun draw-stack (chip-8)
-  "Draw the stack panel."
-  ;; Header with current SP
-  (ll:wmove *stack-window* 0 0)
-  (ll:waddstr *stack-window* (format nil " == Stack (SP:~X) ==========" (sp chip-8)))
+(defun draw-stack-content (chip-8)
+  "Draw the stack panel content (no frame)."
+  (ll:werase *stack-window*)
   ;; Stack entries in 4 columns, 4 rows
-  ;; Format: 0:0000 4:0000 8:0000 C:0000
-  ;;         1:0000 5:0000 9:0000 D:0000
-  ;;         2:0000 6:0000 A:0000 E:0000
-  ;;         3:0000 7:0000 B:0000 F:0000
   (loop for row from 0 below 4
-        do (ll:wmove *stack-window* (1+ row) 0)
+        do (ll:wmove *stack-window* row 0)
            (ll:waddstr *stack-window*
                        (format nil "~A~X:~4,'0X~A~X:~4,'0X~A~X:~4,'0X~A~X:~4,'0X"
                                (if (= (sp chip-8) row) ">" " ")
@@ -367,20 +384,17 @@
                                (+ row 12) (aref (stack chip-8) (+ row 12)))))
   (ll:wnoutrefresh *stack-window*))
 
-(defun draw-disassembly (chip-8)
-  "Draw the disassembly panel showing instructions around PC."
+(defun draw-disassembly-content (chip-8)
+  "Draw the disassembly panel content (no frame)."
   (ll:werase *disassembly-window*)
-  ;; Header
-  (ll:wmove *disassembly-window* 0 0)
-  (ll:waddstr *disassembly-window* " == Disassembly =========")
   ;; Show instructions around PC
   (let* ((current-pc (pc chip-8))
-         (display-lines (1- +disassembly-height+))
+         (display-lines +disassembly-height+)
          (start-addr (max +program-start+ (- current-pc 4))))
     (loop for row from 0 below display-lines
           for addr = (+ start-addr (* row 2))
           while (< addr #x1000)
-          do (ll:wmove *disassembly-window* (1+ row) 0)
+          do (ll:wmove *disassembly-window* row 0)
              (let* ((uint16 (logior (ash (memory-at chip-8 addr) 8)
                                     (memory-at chip-8 (1+ addr))))
                     (decoded (decode uint16))
@@ -462,41 +476,15 @@
             (loop for col from 1 below +memory-view-columns+
                   collect (+ (* col col-width) (1- col))))))  ; +1 for border
 
-(defun draw-memory-view-frame ()
-  "Draw the outer frame for the memory view (just borders, internal lines drawn in window)."
-  (let* ((width +min-width+)
-         (right-edge (1- width))
-         (bottom-edge (1- +min-height+))
-         (menu-separator-y (+ +graphics-height+ +border-width+)))
-    ;; Top border with title
-    (ll:mvaddstr 0 0 (string +box-top-left+))
-    (ll:mvaddstr 0 1 "- Memory ")
-    (loop for x from 10 below right-edge
-          do (ll:mvaddstr 0 x (string +box-horizontal+)))
-    (ll:mvaddstr 0 right-edge (string +box-top-right+))
-    ;; Left and right borders for content area
-    (loop for y from 1 below menu-separator-y
-          do (ll:mvaddstr y 0 (string +box-vertical+))
-             (ll:mvaddstr y right-edge (string +box-vertical+)))
-    ;; Menu bar separator
-    (ll:mvaddstr menu-separator-y 0 (string +box-tee-right+))
-    (loop for x from 1 below right-edge
-          do (ll:mvaddstr menu-separator-y x (string +box-horizontal+)))
-    (ll:mvaddstr menu-separator-y right-edge (string +box-tee-left+))
-    ;; Left and right borders for menu bar area
-    (loop for y from (1+ menu-separator-y) below bottom-edge
-          do (ll:mvaddstr y 0 (string +box-vertical+))
-             (ll:mvaddstr y right-edge (string +box-vertical+)))
-    ;; Bottom border
-    (ll:mvaddstr bottom-edge 0 (string +box-bottom-left+))
-    (loop for x from 1 below right-edge
-          do (ll:mvaddstr bottom-edge x (string +box-horizontal+)))
-    (ll:mvaddstr bottom-edge right-edge (string +box-bottom-right+))
-    ;; Refresh stdscr to show the frame
-    (ll:wnoutrefresh ll:*stdscr*)))
+(defun draw-memory-view-frame (chip-8)
+  "Draw the outer frame for the memory view using draw-box."
+  ;; Draw the main memory view box
+  (draw-box 0 0 +min-width+ (+ +graphics-height+ 2)
+            :title "Memory"
+            :title-extra (format nil "Page ~D/~D" (current-page) (total-pages chip-8))))
 
-(defun draw-memory-view (chip-8)
-  "Draw the full-screen memory/disassembly view."
+(defun draw-memory-view-content (chip-8)
+  "Draw the memory view content (no outer frame)."
   ;; Clear the memory window
   (ll:werase *memory-window*)
 
@@ -510,14 +498,11 @@
            (start-instruction *memory-view-offset*)
            (start-addr (+ +program-start+ (* start-instruction 2)))
            (end-addr (+ start-addr (* (memory-view-instructions-per-page) 2) -2))
-           (page-info (format nil "Page ~D of ~D" (current-page) (total-pages chip-8)))
-           (addr-range (format nil " ~4,'0X-~4,'0X" start-addr (min end-addr #xFFE))))
+           (addr-range (format nil "~4,'0X-~4,'0X" start-addr (min end-addr #xFFE))))
 
-      ;; Draw header line with address range and page info (row 0)
+      ;; Draw header line with address range (row 0)
       (ll:wmove *memory-window* 0 0)
       (ll:waddstr *memory-window* addr-range)
-      (ll:wmove *memory-window* 0 (- window-width (length page-info) 1))
-      (ll:waddstr *memory-window* page-info)
 
       ;; Draw header separator line (row 1) - horizontal line with crosses at column separators
       (loop for x from 0 below window-width
@@ -579,13 +564,9 @@
   (setf *memory-view-p* (not *memory-view-p*))
   ;; Clear stdscr to remove old frame artifacts when switching views
   (ll:clear)
-  (if *memory-view-p*
-      (progn
-        ;; Reset scroll position and draw memory view frame
-        (setf *memory-view-offset* 0)
-        (draw-memory-view-frame))
-      ;; Draw normal frame when exiting memory view
-      (draw-frame)))
+  (when *memory-view-p*
+    ;; Reset scroll position when entering memory view
+    (setf *memory-view-offset* 0)))
 
 (defun draw-pixel (x y color)
   (let ((color-pair (if (= 1 color)
@@ -596,7 +577,8 @@
     (ll:waddch *graphics-window* (char-code #\Space))
     (ll:wattroff *graphics-window* (ll:color-pair color-pair))))
 
-(defmethod draw-screen ((display ncurses-display) chip-8)
+(defun draw-screen-content (display chip-8)
+  "Draw the graphics panel content (no frame)."
   (loop for y from 0 below 32
         do (loop for x from 0 below 64
                  do (draw-pixel x y (pixels chip-8 x y))))
