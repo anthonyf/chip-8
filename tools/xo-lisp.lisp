@@ -1,11 +1,11 @@
-;;;; Compile a program written in XO-Lisp to a ROM. From lumen's directory:
+;;;; Compile a program written in XO-Lisp to a ROM. From the project's directory:
 ;;;;
-;;;;     sbcl --load chip8/tools/xo-lisp.lisp chip8/examples/snake.lisp
+;;;;     sbcl --load tools/xo-lisp.lisp examples/snake.lisp
 ;;;;
-;;;; writes chip8/examples/snake.ch8, which runs as xo-chip:
+;;;; writes examples/snake.ch8, which runs as xo-chip:
 ;;;;
-;;;;     sbcl --load chip8/run.lisp chip8/examples/snake.ch8 xo-chip
-(load (merge-pathnames "../../setup.lisp" *load-truename*))
+;;;;     sbcl --load run.lisp examples/snake.ch8 xo-chip
+(load (merge-pathnames "../setup.lisp" *load-truename*))
 (asdf:load-system "chip8/lisp")
 
 (let ((source (second sb-ext:*posix-argv*)))

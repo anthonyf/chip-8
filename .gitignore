@@ -1,0 +1,7 @@
+build/
+*.fasl
+.DS_Store
+ocicl/
+
+# ROMs built from the XO-Lisp examples.
+examples/*.ch8
