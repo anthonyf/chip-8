@@ -3,36 +3,44 @@
 # the same ROMs of the example programs as it does in SBCL, and finds the
 # same things wrong with some texts, in the same places. From anywhere:
 #
-#     CLYSM=/path/to/clysm chip8/tools/check-clysm.sh
+#     CLYSM=/path/to/clysm tools/check-clysm.sh
 #
 # CLYSM is a checkout of https://github.com/cxxxr/clysm (default: ../clysm).
+# LUMEN is a checkout of https://github.com/anthonyf/lumen (default: ../lumen).
 set -e
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/.."
 CLYSM=${CLYSM:-../clysm}
 if [ ! -x "$CLYSM/bin/clysm" ]; then
   echo "No Clysm at $CLYSM. Set CLYSM to your checkout of it." >&2
   exit 1
 fi
+LUMEN=${LUMEN:-../lumen}
+if [ ! -f "$LUMEN/lumen.asd" ]; then
+  echo "No lumen at $LUMEN. Set LUMEN to your checkout of it." >&2
+  exit 1
+fi
+LUMEN=$(cd "$LUMEN" && pwd)
+export LUMEN
 work=build/check-clysm
 mkdir -p "$work"
 form="(xo-lisp/digest:digest-examples"
-for example in chip8/examples/*.lisp; do
+for example in examples/*.lisp; do
   form="$form \"$PWD/$example\""
 done
 form="$form)"
 sbcl --noinform --non-interactive --load setup.lisp \
   --eval '(asdf:load-system "chip8/lisp")' \
-  --load chip8/tools/examples-digest.lisp --eval "$form" \
+  --load tools/examples-digest.lisp --eval "$form" \
   --eval '(xo-lisp/digest:digest-problems)' \
   | grep '^digest ' > "$work/sbcl.txt"
-# See tools/build-web.sh for why these are set.
+# See build-web.sh for why these are set.
 export CLYSM_SYSTEM_FASLS=0
 export XDG_CACHE_HOME="$PWD/build/cache/chip8"
 command -v flock > /dev/null 2>&1 || export CLYSM_SLOTS_HELD=compile
-"$CLYSM/bin/clysm" build --asd "$PWD/lumen.asd" --asd "$PWD/chip8/chip8.asd" \
+"$CLYSM/bin/clysm" build --asd "$LUMEN/lumen.asd" --asd "$PWD/chip8.asd" \
   --system chip8/lisp --eval "$form" --eval '(xo-lisp/digest:digest-problems)' \
   -o "$PWD/$work/compiler.wasm" \
-  "$PWD/chip8/tools/examples-digest.lisp" > "$work/build.txt" 2>&1 \
+  "$PWD/tools/examples-digest.lisp" > "$work/build.txt" 2>&1 \
   || { cat "$work/build.txt" >&2; exit 1; }
 "$CLYSM/bin/clysm" exec "$PWD/$work/compiler.wasm" | grep '^digest ' > "$work/clysm.txt"
 if [ ! -s "$work/sbcl.txt" ]; then

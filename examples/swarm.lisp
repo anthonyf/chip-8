@@ -5,10 +5,10 @@
 ;;;; ends the game. The bugs shot are counted beside the field. Any key
 ;;;; starts a game, from the title or from where the last one ended.
 ;;;;
-;;;; Build it and run it from lumen's directory:
+;;;; Build it and run it from the project's directory:
 ;;;;
-;;;;     sbcl --load chip8/tools/xo-lisp.lisp chip8/examples/swarm.lisp
-;;;;     sbcl --load chip8/run.lisp chip8/examples/swarm.ch8 xo-chip
+;;;;     sbcl --load tools/xo-lisp.lisp examples/swarm.lisp
+;;;;     sbcl --load run.lisp examples/swarm.ch8 xo-chip
 ;;;;
 ;;;; The game is played on the screen of 128 by 64, in a field of 96 by 64
 ;;;; at its left, with the score to the right of it. The ship, its shots

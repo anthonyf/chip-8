@@ -3,15 +3,26 @@
 A CHIP-8 emulator with a debugger, built on lumen. It runs in a desktop window
 and in a browser from the same code.
 
-It lives in lumen's repository for now. It uses only lumen's public systems,
-so it can move to a repository of its own.
+With it is XO-Lisp, a small Lisp that compiles to programs for it, and a
+page to write one in beside the emulator that runs it.
+
+## Setup
+
+It needs [SBCL](https://www.sbcl.org), and for the window
+[ocicl](https://github.com/ocicl/ocicl) (run `ocicl setup` once) with GLFW
+and OpenAL, as lumen's README says.
+
+[lumen](https://github.com/anthonyf/lumen) draws the emulator and takes
+its keys. It is not fetched: check it out beside this directory, as
+`../lumen`, or set `LUMEN` to where it is. The machine, the assembler and
+the compiler use nothing of it.
 
 ## Run
 
-From lumen's directory, after the setup in its README:
+From this directory:
 
-    sbcl --load chip8/run.lisp chip8/roms/3-corax+.ch8
-    sbcl --load chip8/run.lisp chip8/roms/8-scrolling.ch8 xo-chip
+    sbcl --load run.lisp roms/3-corax+.ch8
+    sbcl --load run.lisp roms/8-scrolling.ch8 xo-chip
 
 The second word is the machine to be: `chip-8` if it's left out,
 `super-chip` or `xo-chip`.
@@ -34,14 +45,15 @@ with Page Up and Page Down. It goes back to PC, if PC is no longer on it, when
 you continue, step or reset.
 
 In a REPL, load `setup.lisp`, then `(asdf:load-system "chip8/desktop")` and
-call `(chip8/desktop:run "chip8/roms/2-ibm-logo.ch8" :platform :xo-chip
+call `(chip8/desktop:run "roms/2-ibm-logo.ch8" :platform :xo-chip
 :speed 15 :paused t)`. `:speed` is in instructions per sixtieth of a second;
 without it, the program runs at a speed that suits the platform.
 
 ## In a browser
 
-`tools/build-web.sh` builds this too, into `build/web/chip8/`. There are
-three pages, all in `web/`:
+`build-web.sh` builds it into `build/web/`, with
+[Clysm](https://github.com/cxxxr/clysm) checked out as `../clysm`, or
+wherever `CLYSM` says. There are three pages, all in `web/`:
 
 - `index.html` is the gallery: a picture of each program and of each test
   ROM, to choose one from. It can also open a ROM file of your own, which
@@ -70,8 +82,8 @@ makes them again, by running each program for ten seconds with no window.
 programs. `docs/lisp-design.md` is its design, and ends with what is built.
 `examples/snake.lisp` is a game written in it:
 
-    sbcl --load chip8/tools/xo-lisp.lisp chip8/examples/snake.lisp
-    sbcl --load chip8/run.lisp chip8/examples/snake.ch8 xo-chip
+    sbcl --load tools/xo-lisp.lisp examples/snake.lisp
+    sbcl --load run.lisp examples/snake.ch8 xo-chip
 
 In an editor, with `(asdf:load-system "chip8/lisp")` done, compiling
 `snake.lisp` or one definition in it checks the program, and what is refused
@@ -82,7 +94,7 @@ editor holds it, and gives back what is wrong with it: each problem with
 its message and the lines and columns it is at.
 
 The compiler is written to run in Clysm as well as in SBCL, so that a page
-can compile a program itself. `chip8/tools/check-clysm.sh` compiles it with
+can compile a program itself. `tools/check-clysm.sh` compiles it with
 Clysm and checks that it makes the same ROMs of the examples there.
 
 `examples/swarm.lisp` is another, built and run the same way: bugs come in
@@ -93,7 +105,7 @@ go.
 
 In a REPL, `(asdf:load-system "chip8/lisp")`, then
 `(xo-lisp:compile-program '((defun main () (+ 1 2))))` gives the ROM, and
-`(xo-lisp:compile-rom "chip8/examples/snake.lisp")` writes one from a file.
+`(xo-lisp:compile-rom "examples/snake.lisp")` writes one from a file.
 
 ## Test
 
@@ -152,8 +164,8 @@ macro language: build it with backquote and functions.
 - `docs/lisp-design.md`: the design of XO-Lisp, a Lisp that compiles to XO-CHIP
   programs through the assembler. Not built yet.
 - `roms/`: programs to run, which other people wrote, with their own licenses.
-  See `roms/README.md`. Everything else is under the MIT license, in `LICENSE`
-  at the top of the repository.
+  See `roms/README.md`. Everything else is under the MIT license, in
+  `LICENSE`, but the page's editor in `web/vendor/`, which has its own.
 
 ## What it emulates
 

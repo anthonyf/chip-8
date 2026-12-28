@@ -1,5 +1,5 @@
-;;;; A CHIP-8 emulator built on lumen. It lives in lumen's repository for now,
-;;;; but depends on nothing here except the "lumen" systems, so it can move.
+;;;; A CHIP-8 emulator built on lumen, and a Lisp that compiles to programs for
+;;;; it. Of what is outside this directory, only the "lumen" systems are used.
 (asdf:defsystem "chip8"
   :license "MIT"
   :description "The CHIP-8 machine, and a session that runs and debugs a
@@ -91,7 +91,7 @@ nothing. Slow: run when wanted, not with the tests."
 
 (asdf:defsystem "chip8/web"
   :license "MIT"
-  :description "The emulator in a browser page. Build with chip8/build-web.sh."
+  :description "The emulator in a browser page. Build with build-web.sh."
   :depends-on ("chip8/game" "lumen/web")
   :pathname "src/"
   :components ((:file "web")))
@@ -99,7 +99,7 @@ nothing. Slow: run when wanted, not with the tests."
 (asdf:defsystem "chip8/web-editor"
   :license "MIT"
   :description "The emulator in a browser page that compiles XO-Lisp too.
-Build with chip8/build-web.sh."
+Build with build-web.sh."
   :depends-on ("chip8/web" "chip8/lisp")
   :pathname "src/"
   :components ((:file "web-editor")))

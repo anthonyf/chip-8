@@ -1,11 +1,11 @@
 ;;;; Makes the pictures for the gallery page: runs each program for a while
 ;;;; with no window and writes what is on its screen as a PNG.
 ;;;;
-;;;;     sbcl --script chip8/tools/shots.lisp
+;;;;     sbcl --script tools/shots.lisp
 ;;;;
-;;;; The pictures go to chip8/web/shots/. They are kept in the repository, so
+;;;; The pictures go to web/shots/. They are kept in the repository, so
 ;;;; this is run again only when a program is added or its moment changes.
-(load (merge-pathnames "../../setup.lisp" *load-truename*))
+(load (merge-pathnames "../setup.lisp" *load-truename*))
 (asdf:load-asd (merge-pathnames "../chip8.asd" *load-truename*))
 (asdf:load-system "chip8/game")
 
