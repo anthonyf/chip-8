@@ -32,8 +32,6 @@ jobs:
           repository: anthonyf/lumen
           ref: ${{ env.LUMEN_COMMIT }}
           path: lumen
-          # Lumen is private: a token that can read it, kept as a secret.
-          token: ${{ secrets.LUMEN_TOKEN }}
       - uses: actions/checkout@v7
         with:
           repository: cxxxr/clysm

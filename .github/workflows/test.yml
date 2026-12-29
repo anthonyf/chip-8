@@ -24,8 +24,6 @@ jobs:
           repository: anthonyf/lumen
           ref: ${{ env.LUMEN_COMMIT }}
           path: lumen
-          # Lumen is private: a token that can read it, kept as a secret.
-          token: ${{ secrets.LUMEN_TOKEN }}
       - name: Install SBCL
         run: sudo apt-get update && sudo apt-get install -y sbcl
       - name: Test the emulator and the compiler
