@@ -94,6 +94,7 @@ register."
                                (gethash thing (program-globals *program*)))
                            (let ((var (or (cdr (assoc thing *vars*))
                                           (gethash thing (program-globals *program*)))))
+                             (check-written-yet var thing form)
                              (when (asm-writes-p instruction at)
                                (setf (var-assigned-p var) t))
                              ;; It has to hold a number, and never NIL:

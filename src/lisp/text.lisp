@@ -1,7 +1,7 @@
 ;;;; A program as text, as an editor holds it: read with where each list of
 ;;;; it is, so that what is refused can be shown where it was written.
 ;;;;
-;;;;     (check-text "(defun main () (frob 1))")
+;;;;     (check-text "(defun main () (frob 1)) (main)")
 ;;;;
 ;;;; gives back the problems, each with a message and the lines and columns
 ;;;; it is at, and the COMPILED if there were none.
@@ -250,8 +250,8 @@ such form is the next one written."
           ;; order they are written: so it is the next of them, or none.
           ((null form)
            (if (and atoms (null (first (first atoms)))
-                    (string= "This is not a definition."
-                             (refusal-message refusal)))
+                    (eql 0 (search "This is not a definition,"
+                                   (refusal-message refusal))))
                (values (rest (first atoms)) (rest atoms))
                (values nil atoms)))
           (t
@@ -269,7 +269,7 @@ such form is the next one written."
                         :end-line end-line :end-column end-column)))
       (make-problem :message message :definition definition)))
 
-(defun check-text (text &key (main "MAIN"))
+(defun check-text (text &key main)
   "Compile the program in TEXT, a string. Gives back its problems, in the
 order they were found, and the COMPILED if there were none. Text that
 can't be read all through has that as its one problem."

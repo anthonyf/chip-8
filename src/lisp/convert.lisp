@@ -669,6 +669,63 @@ slots of DEFINER."
 
 (defvar *depth* 0 "How many forms deep the form being converted is.")
 
+(defvar *order* nil
+  "What the program defines -> the number of the form outside a function
+that defines it: a function, a global variable, and what stands for a
+macro, a constant or a structure in the program's tables. The library's
+have nought.")
+
+(defvar *doing* nil
+  "The number of the form outside a function that is being converted, if
+one is: it is done when the program starts, in its turn.")
+
+(defvar *start-places* '()
+  "For each form of the start of the program, in order, (place . definition):
+where the form it was made of is written outside a function, and the global
+variable it begins, if any. What is refused of one is shown there.")
+
+(defun map-start-forms (function fn node)
+  "What FUNCTION gives of each form of NODE, a series, the last form said
+by a second argument that is true. If NODE is the body of FN and FN is
+where the program starts, each is done as at the place its form was
+written outside a function."
+  (let ((places (and (fn-start-p fn) (eq node (fn-body fn)) *start-places*)))
+    (loop for (each . more) on (series-forms node)
+          for where = (pop places)
+          collect (let ((*place* (if where (car where) *place*))
+                        (*definition* (if where (cdr where) *definition*)))
+                    (funcall function each (null more))))))
+
+(defvar *any-order* nil
+  "True while the definitions are not known to be in the order they are
+written, as when they are compiled one at a time in an editor: nothing is
+refused then for being defined further on.")
+
+(defvar *uses* nil
+  "A function -> what its body uses of what the program defines, each
+(thing . name), other than the global variables it reads and the
+functions it calls, which its nodes say: a macro, a constant, a structure,
+a function put in place or kept, a variable named in an ASM. See
+CHECK-START-ORDER.")
+
+(defun check-written-yet (thing name form &optional (class 'unknown-name))
+  "Refuse FORM if it is done at the start of the program and uses THING,
+called NAME, which is defined further on: it is not defined yet there, as
+it is not in Common Lisp, which does what is in a file in order. That
+holds in the body of a LAMBDA written there too, which may be called
+before the program has come to the definition. Elsewhere, note that the
+function being converted uses THING, in case it is called at the start."
+  (when (and *uses* *order* *fn* (plusp (gethash thing *order* 0)))
+    (pushnew (cons thing name) (gethash *fn* *uses*) :key #'car))
+  ;; The library's own are numbered nought, and held to no order.
+  (when (and *doing* (plusp *doing*) *order* (not *any-order*)
+             (>= (gethash thing *order* 0) *doing*))
+    (refuse class form
+            "~A is not defined yet where this is done: what is written ~
+             outside a function is done in the order it is written, and ~
+             ~:*~A is defined further on."
+            name :about name)))
+
 (defun convert (form &optional (context :value))
   "The node for FORM. CONTEXT is :VALUE, where its value is used as it is;
 :ANY, where it is given to a place, and may be a number or NIL; :TEST,
@@ -808,12 +865,22 @@ whether the LAMBDA came with the language."
            (let ((var (gethash name (program-globals *program*))))
              (make-reference :var var :type (var-type var) :form name)))
           ((known (program-constants *program*) name)
+           (check-written-yet (known (program-constants *program*) name)
+                              name name)
            (funcall (known (program-constants *program*) name) name))
           ((known (program-globals *program*) name)
            (let ((var (known (program-globals *program*) name)))
              (make-reference :var var :type (var-type var) :form name)))
           (*left-out-of* (refuse-unknown-left-out name))
           (t (refuse 'unknown-name name "There is no variable ~A." name)))))
+
+(defun program-macro (name form)
+  "The macro of the program's that is called NAME, if there is one, which
+FORM uses: as a place, where it is not come to as a form is."
+  (let ((macro (gethash name (program-macros *program*))))
+    (when macro
+      (check-written-yet macro name form 'unknown-function))
+    macro))
 
 (defvar *own-package* (find-package '#:xo-lisp)
   "The package the compiler is written in, and so the one its own words,
@@ -848,6 +915,8 @@ form that is gone down into."
         ((gethash head (program-functions program))
          (convert-call (gethash head (program-functions program)) form context))
         ((gethash head (program-macros program))
+         (check-written-yet (gethash head (program-macros program)) head form
+                            'unknown-function)
          (let ((*expansions* (1+ *expansions*)))
            (convert (expand (gethash head (program-macros program)) form) context)))
         ((and (plusp (length name)) (char= #\% (char name 0))
@@ -929,6 +998,7 @@ form that is gone down into."
                    (fn-inline-p fn))
                   form)
                  context))))
+  (check-written-yet fn (fn-name fn) form 'unknown-function)
   (let ((arguments (match-arguments fn (rest form) form)))
     (if (and (fn-inline-p fn) (not (member fn *inlining*)))
         (inline-call fn arguments form context)
@@ -2372,6 +2442,7 @@ refused unless that is a function."
              (unless fn
                (refuse 'unknown-function form "There is no function ~A." name
                        :about name))
+             (check-written-yet fn name form 'unknown-function)
              (function-value fn form)))
           ((named-p (first name) "SETF")
            (refuse 'not-built form

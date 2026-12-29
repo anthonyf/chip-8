@@ -1410,3 +1410,244 @@
   ("the first of an empty list as the arm of an IF, in a variable that is tested"
    (let ((l (list 3)) (c 1)) (pop l) (let ((x (if (= c 1) (car l) 0))) (if x 1 2)))
    :gives 2))
+
+;;; A form outside a function that defines nothing is done when the
+;;; program starts, in its turn among the global variables:
+;;; as Common Lisp does the forms of a file it loads. It is checked as the
+;;; body of a function is.
+(define-catalog "Forms outside a function"
+  ("a global variable given a new value outside a function"
+   ((defvar *a* 1) (setf *a* 5) (defun main () *a*))
+   :gives 5)
+  ("forms outside a function done in their turn among the global variables"
+   ((defvar *a* 1) (incf *a* 2) (defvar *b* (+ *a* 1)) (defun main () (+ *a* *b*)))
+   :gives 7)
+  ("a loop and a test outside a function"
+   ((defvar *n* 0)
+    (dotimes (i 5) (incf *n* i))
+    (when (> *n* 3) (setq *n* (* *n* 2)))
+    (defun main () *n*))
+   :gives 20)
+  ("a LET outside a function, whose number is of 16 bits"
+   ((defvar *n* 0) (let ((k 300)) (setq *n* k)) (defun main () *n*))
+   :gives 300)
+  ("a global variable that starts as NIL, given a number outside a function"
+   ((defvar *a* nil) (setf *a* 4) (defun main () (if *a* 1 2)))
+   :gives 1)
+  ("a call outside a function, of one written before, that changes a global list"
+   ((defvar *xs* (list 1 2 3))
+    (defun bump () (setf (car *xs*) 40) 0)
+    (bump)
+    (defun main () (car *xs*)))
+   :gives 40)
+  ("a global list given a new list outside a function"
+   ((defvar *xs* (list 1 2 3))
+    (setf *xs* (list 7 8))
+    (push 9 *xs*)
+    (defun main () (+ (car *xs*) (car (cdr *xs*)))))
+   :gives 16)
+  ("a macro outside a function that defines a variable and changes it"
+   ((defmacro counter (name) (list 'progn (list 'defvar name 0) (list 'incf name)))
+    (counter *c*)
+    (defun main () *c*))
+   :gives 1)
+  ("a form outside a function that is written after MAIN"
+   ((defvar *a* 1) (defun main () *a*) (setf *a* 6))
+   :gives 6)
+  ("a global list moved to another outside a function, and not read after"
+   ((defvar *xs* (list 1 2))
+    (defvar *ys* nil)
+    (setf *ys* (move *xs*))
+    (defun main () (car *ys*)))
+   :gives 1)
+  ("a global list moved outside a function, and filled before MAIN reads it"
+   ((defvar *xs* (list 1 2))
+    (defun take (l) (declare (owned l)) (car l))
+    (take (move *xs*))
+    (setf *xs* (list 5))
+    (defun main () (car *xs*)))
+   :gives 5)
+  ("a global list moved outside a function, and read by MAIN"
+   ((defvar *xs* (list 1 2))
+    (defvar *ys* nil)
+    (setf *ys* (move *xs*))
+    (defun main () (car *xs*)))
+   :refused xo-lisp:used-after-move :about *xs*
+   :differs "*XS* holds nothing once it is moved, and Common Lisp still has the list."
+   :lisp-gives 1)
+  ("part of a global list kept in another global variable outside a function"
+   ((defvar *xs* (list 1 2 3))
+    (defvar *ys* nil)
+    (setf *ys* (cdr *xs*))
+    (defun main () (car *ys*)))
+   :refused xo-lisp:borrow-outlives
+   :unsafe "Two variables would own the same cells, and a new value given to either would free what the other holds.")
+  ("a global list given a new value outside a function while a variable borrows from it"
+   ((defvar *xs* (list 1 2 3))
+    (defvar *n* 0)
+    (let ((p (cdr *xs*))) (setf *xs* (list 9)) (setf *n* (car p)))
+    (defun main () *n*))
+   :refused xo-lisp:borrow-conflict :about *xs*
+   :unsafe "P points at cells that the new value frees.")
+  ("a global variable given a value before the DEFVAR of it"
+   ((defun main () *a*) (setf *a* 2) (defvar *a* 1))
+   :refused xo-lisp:unknown-name :about *a*
+   :differs "Here the DEFVAR would give it 1 after. In Common Lisp it has a value by then, and keeps it."
+   :lisp-gives 2)
+  ("a global variable that begins as one defined further on"
+   ((defvar *a* *b*) (defvar *b* 3) (defun main () *a*))
+   :refused xo-lisp:unknown-name :about *b*
+   :wrong "*B* has no value yet.")
+  ("a global variable that begins as itself"
+   ((defvar *a* (+ *a* 1)) (defun main () *a*))
+   :refused xo-lisp:unknown-name :about *a*
+   :wrong "*A* has no value yet.")
+  ("a global variable that begins as what a function defined further on gives"
+   ((defvar *a* (f)) (defun f () 3) (defun main () *a*))
+   :refused xo-lisp:unknown-function :about f
+   :wrong "F is not defined yet.")
+  ("a macro used outside a function before it is defined"
+   ((defvar *a* 1) (m) (defmacro m () '(setf *a* 2)) (defun main () *a*))
+   :refused xo-lisp:unknown-function :about m
+   :wrong "M is not defined yet, and is called as a function, which it is not.")
+  ("a macro used outside a function between two definitions of it"
+   ((defvar *a* 0) (defmacro m () 1) (setf *a* (m)) (defmacro m () 2) (defun main () *a*))
+   :refused xo-lisp:unknown-function :about m
+   :differs "The form would be given what the second definition comes to."
+   :lisp-gives 1)
+  ("a structure made outside a function before its DEFSTRUCT"
+   ((defvar *a* (make-p :x 1))
+    (defstruct p (x 0 :type (unsigned-byte 8)))
+    (defun main () (p-x *a*)))
+   :refused xo-lisp:unknown-function :about make-p
+   :wrong "MAKE-P is not defined yet.")
+  ("a constant used outside a function before its DEFCONSTANT"
+   ((defvar *a* +k+) (defconstant +k+ 5) (defun main () *a*))
+   :refused xo-lisp:unknown-name :about +k+
+   :wrong "+K+ has no value yet.")
+  ("an inline function called outside a function before it is defined"
+   ((defvar *a* (f)) (declaim (inline f)) (defun f () 3) (defun main () *a*))
+   :refused xo-lisp:unknown-function :about f
+   :wrong "F is not defined yet.")
+  ("a function kept as a value outside a function before it is defined"
+   ((defvar *n* 0) (defun main () *n*) (setf *n* (if #'f 1 2)) (defun f () 3))
+   :refused xo-lisp:unknown-function :about f
+   :wrong "F is not defined yet.")
+  ("a structure, a constant and a LAMBDA used outside a function after they are defined"
+   ((defstruct p (x 0 :type (unsigned-byte 8)))
+    (defvar *p* (make-p :x 3))
+    (setf (p-x *p*) 9)
+    (defconstant +k+ 2)
+    (defvar *n* (+ (p-x *p*) +k+))
+    ((lambda (x) (setf *n* (+ *n* x))) 1)
+    (defun main () *n*))
+   :gives 12)
+  ("a constant read by a function that is called outside a function before the DEFCONSTANT"
+   ((defun f () +k+) (defvar *a* (f)) (defconstant +k+ 5) (defun main () *a*))
+   :refused xo-lisp:unknown-name :about +k+
+   :wrong "+K+ has no value yet.")
+  ("a structure made by a function that is called outside a function before the DEFSTRUCT"
+   ((defun f () (make-p :x 1))
+    (defvar *a* (f))
+    (defstruct p (x 0 :type (unsigned-byte 8)))
+    (defun main () (p-x *a*)))
+   :refused xo-lisp:unknown-name :about p
+   :wrong "MAKE-P is not defined yet.")
+  ("a macro in a LAMBDA kept outside a function, between two definitions of it"
+   ((defmacro m () 4)
+    (defvar *f* (lambda () (m)))
+    (defmacro m () 5)
+    (defun main ()
+      (let ((k *f*))
+        (declare (type (function () (unsigned-byte 8)) k))
+        (funcall k))))
+   :refused xo-lisp:unknown-function :about m
+   :differs "The LAMBDA would be given what the second definition comes to."
+   :lisp-gives 4)
+  ("a constant in a LAMBDA that is called outside a function before the DEFCONSTANT"
+   ((defun app (f) (declare (type (function () (unsigned-byte 8)) f)) (funcall f))
+    (defvar *a* (app (lambda () +k+)))
+    (defconstant +k+ 5)
+    (defun main () *a*))
+   :refused xo-lisp:unknown-name :about +k+
+   :wrong "+K+ has no value yet.")
+  ("a function called in a LAMBDA kept outside a function, and defined further on"
+   ((defvar *f* (lambda () (later)))
+    (defun later () 4)
+    (defun main ()
+      (let ((k *f*))
+        (declare (type (function () (unsigned-byte 8)) k))
+        (funcall k))))
+   :refused xo-lisp:unknown-function :about later
+   :right 4 :lifts "a check that knows the LAMBDA is not called until the function is defined")
+  ("a global variable given a new value outside a function, and then a DEFPARAMETER of it"
+   ((defvar *a* 1) (setf *a* 5) (defvar *b* *a*) (defparameter *a* 2) (defun main () (+ *a* *b*)))
+   :gives 7)
+  ("a macro as the place of a SETF outside a function, between two definitions of it"
+   ((defvar *a* 1)
+    (defvar *b* 3)
+    (defmacro m () '*a*)
+    (setf (m) 9)
+    (defmacro m () '*b*)
+    (defun main () *a*))
+   :refused xo-lisp:unknown-function :about m
+   :differs "The SETF would be of the place the second definition comes to."
+   :lisp-gives 9)
+  ("a macro as the place of an INCF, in a function called outside a function before the second definition of it"
+   ((defvar *a* 1)
+    (defvar *b* 3)
+    (defmacro m () '*a*)
+    (defun f () (incf (m) 9))
+    (defvar *z* (f))
+    (defmacro m () '*b*)
+    (defun main () *a*))
+   :refused xo-lisp:unknown-name :about m
+   :differs "The INCF would be of the place the second definition comes to."
+   :lisp-gives 10)
+  ("a macro as the place of a SETF outside a function, before it is defined"
+   ((defvar *l* (list 1 2))
+    (setf (m *l*) 9)
+    (defmacro m (l) (list 'car l))
+    (defun main () (car *l*)))
+   :refused xo-lisp:unknown-function :about m
+   :wrong "There is no (SETF M) to call.")
+  ("a global variable read in a LAMBDA kept outside a function, and defined before the LAMBDA is called"
+   ((defun app (f x) (declare (type (function ((unsigned-byte 8)) (unsigned-byte 8)) f)) (funcall f x))
+    (defvar *h* (lambda (x) (+ x *g*)))
+    (defvar *g* 3)
+    (defun main () (app *h* 1)))
+   :gives 4)
+  ("a function and then a macro of one name"
+   ((defvar *a* 0)
+    (defun g () (setf *a* 3))
+    (defmacro g () '(setf *a* 2))
+    (defun main () (g) *a*))
+   :refused xo-lisp:malformed-form :about g
+   :differs "A function of the program's comes before a macro here, and the macro is what Common Lisp calls."
+   :lisp-gives 2)
+  ("a macro and then a function of one name, called outside a function"
+   ((defvar *a* 0)
+    (defmacro g () '(setf *a* 2))
+    (defun g () (setf *a* 3))
+    (g)
+    (defun main () *a*))
+   :gives 3)
+  ("a second DEFVAR of a variable"
+   ((defvar *a* 1) (defvar *a* 2) (defun main () *a*))
+   :refused xo-lisp:malformed-form :about *a*
+   :differs "The second would give the variable 2, where Common Lisp leaves it as it is."
+   :lisp-gives 1)
+  ("a second DEFPARAMETER of a variable"
+   ((defparameter *a* 1) (defparameter *a* 2) (defun main () *a*))
+   :gives 2)
+  ("a call outside a function, of one that reads a global variable defined further on"
+   ((defun f () *b*) (defvar *a* (f)) (defvar *b* 3) (defun main () *a*))
+   :refused xo-lisp:unknown-name :about *b*
+   :wrong "*B* has no value yet.")
+  ("the same, where the function does not come to reading it that time"
+   ((defun f (n) (if (= n 0) 0 *b*))
+    (defvar *a* (f 0))
+    (defvar *b* 3)
+    (defun main () (+ *a* *b*)))
+   :refused xo-lisp:unknown-name :about *b*
+   :right 3 :lifts "a check that follows which way a function goes"))

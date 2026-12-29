@@ -124,8 +124,13 @@ A dot that the arrow keys move:
 (build-rom "dot.ch8")
 ```
 
-A program is the definitions between `defprogram` and `build-rom`, and it
-starts at `main`. Sprites are written as pictures. `draw`, `key-down-p` and
+A program is what is written between `defprogram` and `build-rom`. It has
+no function that is called by itself: what is written outside a function
+is what the program does, in order, as when Common Lisp loads a file, and
+a program read as text ends with a call such as `(main)`. In a file like
+this one, which Lisp itself compiles, `build-rom` is that call: it calls
+`main`, or the function it is given the name of, so `(main)` is not
+written as well. Sprites are written as pictures. `draw`, `key-down-p` and
 `wait` are some of the built-in functions for the screen, keys, timers and
 sound.
 
@@ -204,9 +209,9 @@ The compiler is an ordinary Common Lisp system:
 
 ```lisp
 (asdf:load-system "chip8/lisp")
-(xo-lisp:compile-program '((defun main () (+ 1 2))))   ; the ROM's bytes
+(xo-lisp:compile-program '((defun main () (+ 1 2)) (main)))   ; the ROM, compiled
 (xo-lisp:compile-rom "examples/snake.lisp")            ; writes snake.ch8
-(xo-lisp:check-text "(defun main () (+ 1 2))")         ; problems, with lines and columns
+(xo-lisp:check-text "(defun main () (+ 1 2)) (main)")  ; problems, with lines and columns
 ```
 
 With that system loaded, compiling an XO-Lisp file or a single definition

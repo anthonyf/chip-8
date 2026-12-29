@@ -42,6 +42,34 @@
         (two (cdr xs) (progn (setq ys (list 7 7)) (car ys))))))
    9 24))
 
+;;; Outside a function: the start of the program is checked as a function
+;;; is, and what a global variable held is freed when it is given another.
+(define-heap-tests
+  ("a global given a new list outside a function, and the old one's cells used again"
+   ((defvar *xs* (list 1 2 3))
+    (setf *xs* (list 7 8))
+    (setf *xs* (list 4 5 6))
+    (defun main () (car *xs*)))
+   4 20)
+  ("a list made outside a function and not kept is freed"
+   ((defvar *n* 0)
+    (setf *n* (car (list 4 5 6)))
+    (defvar *xs* (list 1 2 3))
+    (defun main () (+ *n* (car *xs*))))
+   5 12)
+  ("a second DEFPARAMETER of a global list frees the first"
+   ((defparameter *xs* (list 1 2 3))
+    (defparameter *xs* (list 7 8))
+    (defvar *ys* (list 4 5 6))
+    (defun main () (+ (car *xs*) (car *ys*))))
+   11 20)
+  ("a global list popped outside a function"
+   ((defvar *xs* (list 1 2 3))
+    (defvar *n* (pop *xs*))
+    (push 8 *xs*)
+    (defun main () (+ *n* (car *xs*))))
+   9 12))
+
 (define-heap-tests
   ("a global given to be changed, to a function that holds nothing of it by name"
    ((defvar *xs* (list 1 2 3))

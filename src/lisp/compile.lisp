@@ -10,7 +10,7 @@
   labels           ; (label . address), in order
   functions        ; (name . address), for the map
   variables        ; (name . address) of each global variable
-  result)          ; the type of what MAIN gives back
+  result)          ; the type of what the function called last gives back
 
 (defvar *collecting* nil
   "True while refusals are gathered, one for each definition, and not
@@ -38,31 +38,170 @@ kept, and NIL is the value."
 ;;; --- Definitions --------------------------------------------------------
 
 (defvar *pending-inline* '() "Names declaimed inline before they are defined.")
-(defvar *global-inits* '() "(VAR . form) for each global, last first.")
+(defvar *global-inits* '()
+  "What the program does when it starts, last first: (VAR form number place)
+for each global variable, which is given what FORM comes to, and (NIL form
+number place) for each form written outside a function that defines
+nothing, which is only done.")
+(defvar *main* nil
+  "The name of the function that the program is to call after everything
+written outside a function is done, if whoever compiles it said one. A
+program says so itself, with a call at its end.")
+
+(defvar *calls-p* nil
+  "Whether something is written outside a function that is no definition,
+though it be refused there and never done: a BUILD-ROM, which is a call,
+a macro that can't take what it is given, or what is no form at all.")
+
+(defun find-main (name &key exactly)
+  "The function of the program's that is called NAME, a string: the one
+of just that name, or else, unless EXACTLY, one whose name differs only
+in which letters are capitals, as \"main\" is MAIN."
+  (flet ((named (test)
+           (find-if (lambda (fn)
+                      (and (symbolp (fn-name fn))
+                           (not (fn-library-p fn))
+                           (funcall test name (symbol-name (fn-name fn)))))
+                    (program-function-order *program*))))
+    (or (named #'string=)
+        (and (not exactly) (named #'string-equal)))))
+
+(defvar +rom-call+ (make-symbol "ROM-CALL")
+  "What begins, among what the program does when it starts, the call that
+a BUILD-ROM is: (this name form), NAME being that of the function and FORM
+the BUILD-ROM.")
+
+(defun rom-call-form (form)
+  "FORM, which the program does when it starts, or the call that it
+stands for if it is what a BUILD-ROM left there."
+  (if (and (consp form) (eq +rom-call+ (first form)))
+      (destructuring-bind (name written) (rest form)
+        (let ((fn (find-main name)))
+          (unless fn
+            (refuse 'unknown-name written
+                    "There is no function ~A for BUILD-ROM to call." name))
+          (list (fn-name fn))))
+      form))
+
+(defun rom-function-name (given)
+  "The name of the function a BUILD-ROM is to call, as a string, where
+GIVEN is what is written for it: a string, or a quoted name. NIL if it is
+neither, since nothing here works out what a form comes to."
+  (cond ((stringp given) given)
+        ((and (quoted-p given) (second given) (symbolp (second given)))
+         (symbol-name (second given)))))
+
+(defparameter *not-a-rom-function*
+  "BUILD-ROM takes the name of the function to call as a string or a ~
+   quoted name, and ~S is neither."
+  "What is said of a BUILD-ROM whose function is written as something
+else, which is the one thing the message is given.")
+
+(defvar *written* 0
+  "How many forms outside a function have been gone through: the number of
+the one that is being.")
+
+(defun note-order (number)
+  "Whatever the program has defined that has no number yet was defined by
+the form of NUMBER, or by the library if that is nought. A name defined
+again stands for something new, which has the number of the later form."
+  (dolist (table (list (program-functions *program*) (program-macros *program*)
+                       (program-globals *program*) (program-constants *program*)
+                       (program-structs *program*)))
+    (maphash (lambda (name thing)
+               (declare (ignore name))
+               (unless (nth-value 1 (gethash thing *order*))
+                 (setf (gethash thing *order*) number)))
+             table)))
 
 (defun define-all (forms &key library)
   (dolist (form forms)
     (guarded
       (let ((*place* (or (and *places* (gethash form *places*)) *place*)))
+        (unless library (incf *written*))
         (define-toplevel form library)))))
 
+(defun not-a-form (form)
+  ;; It was meant for something, so the program is not one of definitions
+  ;; alone.
+  (setf *calls-p* t)
+  (refuse 'malformed-form form
+          "This is not a definition, nor a form that does anything: a form ~
+           is a list that begins with a name, or with a LAMBDA to call."))
+
 (defun define-toplevel (form library-p)
-  (unless (and (consp form) (proper-list-p form) (symbolp (first form)))
-    (refuse 'malformed-form form "This is not a definition."))
+  "Take in FORM, which is written outside a function. One that defines
+nothing is a form like any in a function, and is done when the program
+starts, in its turn among the global variables and the other such forms."
+  (when (and (consp form) (not (proper-list-p form)))
+    ;; It was meant for something, as what is no form is.
+    (setf *calls-p* t)
+    (refuse 'malformed-form form "A form has to be a list that ends."))
+  (unless (and (consp form) (or (symbolp (first form)) (consp (first form))))
+    (not-a-form form))
   (let ((head (first form))
         (*definition* nil))
     (cond
-      ((gethash head (program-macros *program*))
-       (let ((*expansions* (1+ *expansions*)))
-         (define-toplevel (expand (gethash head (program-macros *program*)) form)
-                          library-p)))
+      ;; A LAMBDA called where it is written, or what is refused as no
+      ;; function when the form is converted.
+      ((consp head) (push (list nil form *written* *place*) *global-inits*))
+      ;; A function of the program's comes before a macro of the name, as
+      ;; it does in a form inside a function.
+      ((and (gethash head (program-macros *program*))
+            (not (gethash head (program-functions *program*))))
+       (let ((*expansions* (1+ *expansions*))
+             (expansion nil)
+             (expanded-p nil))
+         ;; One that is refused was still written to do something, so the
+         ;; program is not one of definitions alone.
+         (unwind-protect
+              (setf expansion (expand (gethash head (program-macros *program*))
+                                      form)
+                    expanded-p t)
+           (unless expanded-p (setf *calls-p* t)))
+         (unless (consp expansion)
+           (setf *calls-p* t)
+           (refuse 'malformed-form form
+                   "The macro ~A comes to ~S here, which is no form that ~
+                    does anything outside a function."
+                   head expansion))
+         (define-toplevel expansion library-p)))
       ((named-p head "PROGN") (define-all (rest form) :library library-p))
+      ;; A function of the program's with the name of one of the words
+      ;; below is called like any other.
+      ((and (not library-p)
+            (named-p head "IN-PACKAGE" "DEFPROGRAM" "BUILD-ROM")
+            (gethash head (program-functions *program*)))
+       (push (list nil form *written* *place*) *global-inits*))
       ;; What a file has for the editor's sake.
-      ((named-p head "IN-PACKAGE" "DEFPROGRAM" "BUILD-ROM"))
-      ((definer head) (define-with (definer head) form library-p))
-      (t (refuse 'malformed-form form
-                 "Only definitions can be written outside a function, and ~A ~
-                  is not one." head)))))
+      ((named-p head "IN-PACKAGE" "DEFPROGRAM"))
+      ;; In a file that Lisp compiles, a call written outside a function
+      ;; is Lisp's to do, so there BUILD-ROM is what calls the function
+      ;; the program is to do last, MAIN unless it says another. Read as
+      ;; text, it is that call, where it is written.
+      ((named-p head "BUILD-ROM")
+       (setf *calls-p* t)
+       (when (cdddr form)
+         (refuse 'malformed-form form
+                 "BUILD-ROM takes where the ROM goes and the name of the ~
+                  function to call, and is given ~D things."
+                 (length (rest form))))
+       (let* ((given (if (cddr form) (third form) "MAIN"))
+              (name (or (rom-function-name given)
+                        (refuse 'malformed-form form *not-a-rom-function*
+                                given))))
+         ;; Where whoever compiles the program has named the function to
+         ;; call last, this names it for Lisp alone.
+         ;; Which function has the name is seen when all of them are
+         ;; defined: one that is defined further on is said to be that.
+         (unless *main*
+           (push (list nil (list +rom-call+ name form) *written* *place*)
+                 *global-inits*))))
+      ((definer head)
+       ;; What it defined before it was refused, if it was, is its own.
+       (unwind-protect (define-with (definer head) form library-p)
+         (unless library-p (note-order *written*))))
+      (t (push (list nil form *written* *place*) *global-inits*)))))
 
 (defun compile-own (lambda-form form)
   "The function that LAMBDA-FORM is, which is Common Lisp that the program
@@ -82,6 +221,14 @@ Common Lisp is refused, and not left to stop the compiler."
 (define-definer ("DEFMACRO" :least 2 :named-p t) (form library-p)
   (with-parts (name lambda-list &rest body) ((rest form) form)
     (unless library-p (check-function-name name form))
+    ;; In Common Lisp the name would be the macro from here on, and here
+    ;; a function of the program's comes before a macro.
+    (let ((fn (gethash name (program-functions *program*))))
+      (when (and fn (not library-p) (not (fn-library-p fn)))
+        (refuse 'malformed-form form
+                "~A is defined twice: it is a function already, and can't ~
+                 be made a macro as well."
+                name :about name)))
     ;; It is no longer what a DEFSTRUCT made, if it was.
     (remhash name (program-readers *program*))
     (setf (gethash name (program-macros *program*))
@@ -95,12 +242,26 @@ Common Lisp is refused, and not left to stop the compiler."
   (with-parts (name &optional init documentation) ((rest form) form)
     (declare (ignore documentation))
     (check-variable-name name form :global t)
-    (let ((var (make-var :name name :kind :global :assigned-p t)))
-      (setf (gethash name (program-globals *program*)) var)
-      (push var (program-global-order *program*))
-      (push (cons var init) *global-inits*))))
+    ;; A DEFPARAMETER of a variable that the program has already is that
+    ;; variable given a new value, as in Common Lisp.
+    (let* ((before (gethash name (program-globals *program*)))
+           (var (if (and before (plusp (gethash before *order* 0)))
+                    before
+                    (make-var :name name :kind :global :assigned-p t))))
+      (unless (eq var before)
+        (setf (gethash name (program-globals *program*)) var)
+        (push var (program-global-order *program*)))
+      (push (list var init *written* *place*) *global-inits*))))
 
 (define-definer ("DEFVAR" :least 1 :named-p t :kind "VALUE") (form library-p)
+  ;; The second DEFVAR of a name does nothing in Common Lisp, and here
+  ;; it would give the variable what it begins as again.
+  (let ((before (gethash (second form) (program-globals *program*))))
+    (when (and before (plusp (gethash before *order* 0)))
+      (refuse 'malformed-form form
+              "~A is defined twice. A second DEFVAR leaves a variable that ~
+               has a value as it is: write SETF to give it a new one."
+              (second form) :about (second form))))
   (define-variable form))
 
 (define-definer ("DEFPARAMETER" :least 1 :named-p t :kind "VALUE") (form library-p)
@@ -368,27 +529,140 @@ where that can be."
       (visit start))
     (nreverse seen)))
 
+(defvar *start-steps* '()
+  "What the start of the program does, in order: (node number
+form place VAR) for each, the node being what the form was converted to,
+and VAR the global variable it is what begins, if it is one's.")
+
 (defun make-start (main)
-  "The function that the program begins in: it sets the global variables,
-and calls MAIN."
+  "The function that the program begins in: it sets the global variables
+and does the other forms written outside a function, in the order they
+are written. Then it calls MAIN, if whoever compiles the program named a
+function to be called last, as (MAIN) written there would: a program
+calls what it will itself."
   (let* ((start (make-fn :name "the start of the program" :converted-p t :start-p t
                          :label (make-label "START")))
          (*fn* start) (*vars* '()) (*tags* '()) (*blocks* '())
          (*inlining* '())
-         (inits (loop for (var . init) in (reverse *global-inits*)
-                      collect (let* ((*definition* (var-name var))
-                                     (node (convert init :any)))
-                                (make-assignment :var var
-                                                 :value (flow-to node var init)
-                                                 :form init
-                                                 :type (var-type var)))))
-         (call (make-call :fn main :arguments '() :form (list (fn-name main))
-                          :type (fn-result main))))
-    (when (fn-parameters main)
-      (refuse 'malformed-form (fn-name main) "MAIN takes no arguments."))
+         (steps '())
+         (inits (loop for (var form number place) in (reverse *global-inits*)
+                      for done = (guarded
+                                   (let* ((*place* (or place *place*))
+                                          (*definition* (and var (var-name var)))
+                                          (*doing* number)
+                                          (form (rom-call-form form)))
+                                     (cond (var
+                                            (let* ((node (convert form :any))
+                                                   (value (flow-to node var form)))
+                                              (push (list node number form place var)
+                                                    steps)
+                                              (make-assignment
+                                               :var var :value value :form form
+                                               :type (var-type var))))
+                                           (t
+                                            (let ((node (convert form :effect)))
+                                              (push (list node number form place nil)
+                                                    steps)
+                                              node)))))
+                      when done
+                        collect done
+                        and collect (cons (or place *place*)
+                                          (and var (var-name var)))
+                              into places
+                      finally (setf *start-places* places)))
+         ;; What is refused of the call of MAIN is shown where MAIN is.
+         (call (and main
+                    (guarded
+                      (let ((*place* (or (fn-place main) *place*))
+                            (*definition* (fn-name main)))
+                        (when (fn-required main)
+                          (refuse 'malformed-form (fn-name main)
+                                  "~A is the function to call last, with no ~
+                                   arguments, and it has to be given some."
+                                  (fn-name main)))
+                        (convert (list (fn-name main)) :any))))))
+    (setf *start-steps* (nreverse steps))
+    (when call
+      (setf *start-places*
+            (append *start-places* (list (cons (fn-place main) nil)))))
     (setf (fn-body start)
-          (make-series :forms (append inits (list call)) :type (fn-result main)))
-    start))
+          (make-series :forms (append inits (and call (list call)))
+                       :type (if call (node-type call) :void)))
+    ;; With every form refused and no MAIN, there is nothing to start in.
+    (and (series-forms (fn-body start)) start)))
+
+(defun check-start-order ()
+  "Refuse what is done at the start of the program with a global variable
+or a function that is written further on. What is written outside a
+function is done in the order it is written, as Common Lisp does it when
+it loads a file: the variable would have no value yet there, and the
+function would not be defined. What a function that is called comes to
+counts, whether or not it comes to it that time."
+  (loop for (node number form place var) in (and (not *any-order*) *start-steps*)
+        do (guarded
+             (let ((*place* (or place *place*))
+                   (*definition* (and var (var-name var)))
+                   (seen '()))
+               (labels ((late-p (thing)
+                          (>= (gethash thing *order* 0) number))
+                        (note (global through)
+                          ;; The variable that this begins is among them:
+                          ;; it has no value until this is done.
+                          (when (and (eq :global (var-kind global))
+                                     (late-p global))
+                            (refuse 'unknown-name form
+                                    "~A has no value yet where this is done: ~
+                                     what is written outside a function is ~
+                                     done in the order it is written, and ~
+                                     ~:*~A is defined further on.~@[ It is ~
+                                     ~A that uses it, which this comes to ~
+                                     call.~]"
+                                    (var-name global)
+                                    (and through (fn-name through))
+                                    :about (var-name global))))
+                        (visit (node through)
+                          (typecase node
+                            (reference (note (reference-var node) through))
+                            (assignment (note (assignment-var node) through))
+                            (moved (note (moved-var node) through))
+                            (call
+                             (let ((fn (call-fn node)))
+                               (when (late-p fn)
+                                 (refuse 'unknown-function form
+                                         "~A is not defined yet where this is ~
+                                          done: what is written outside a ~
+                                          function is done in the order it is ~
+                                          written, and ~:*~A is defined ~
+                                          further on.~@[ It is ~A that calls ~
+                                          it, which this comes to call.~]"
+                                         (fn-name fn)
+                                         (and through (fn-name through))
+                                         :about (fn-name fn)))
+                               (unless (member fn seen)
+                                 (push fn seen)
+                                 ;; What its body uses that no node of
+                                 ;; it says.
+                                 (loop for (thing . name) in (gethash fn *uses*)
+                                       do (if (var-p thing)
+                                              (note thing fn)
+                                              (when (late-p thing)
+                                                (refuse 'unknown-name form
+                                                        "~A is not defined yet ~
+                                                         where this is done: what ~
+                                                         is written outside a ~
+                                                         function is done in the ~
+                                                         order it is written, and ~
+                                                         ~:*~A is defined further ~
+                                                         on. It is ~A that uses ~
+                                                         it, which this comes to ~
+                                                         call."
+                                                        name (fn-name fn)
+                                                        :about name))))
+                                 (when (fn-body fn)
+                                   (visit (fn-body fn) fn))))))
+                          (dolist (child (all-children node))
+                            (visit child through))))
+                 (visit node nil))))))
 
 (defun resolve-labels (forms addresses)
   "FORMS with each (:HIGH label) and (:LOW label) made a number. ADDRESSES
@@ -419,7 +693,8 @@ is the table of them, or NIL to put nought for all."
 
 (defun make-rom (start main-fn)
   "The COMPILED of the program that begins in START, whose functions have
-been converted and checked."
+been converted and checked. MAIN-FN is the function START calls last, if
+it was named by whoever compiles the program."
   (let ((fns (reachable start)))
     (maphash (lambda (name info) (declare (ignore name)) (lay-out info))
              (program-structs *program*))
@@ -443,7 +718,10 @@ been converted and checked."
       (let ((*fn* fn) (*definition* (fn-name fn)) (*place* (fn-place fn)))
         (emit-label (fn-label fn))
         (cond ((fn-start-p fn)
-               (gen (fn-body fn))
+               ;; What MAIN gives is left where a test can read it.
+               (if main-fn
+                   (gen (fn-body fn))
+                   (gen-effect (fn-body fn)))
                (emit 'exit))
               (t (gen-tail (fn-body fn))))))
     (check-depth start fns)
@@ -476,33 +754,47 @@ been converted and checked."
                                         (cdr (assoc (fn-label fn) labels))))
          :variables (loop for var in (program-global-order *program*)
                           collect (cons (var-name var) (var-address var)))
-         :result (resolve (fn-result main-fn)))))))
+         :result (if main-fn (resolve (node-type (fn-body start))) :void))))))
 
-(defun compile-program (forms &key (main "MAIN") partial)
-  "Compile FORMS, a list of definitions, to a ROM for XO-CHIP. The program
-begins in the function called MAIN, which takes no arguments, and ends when
-it returns. Gives back a COMPILED. Signals XO-LISP-ERROR.
+(defun compile-program (forms &key main partial)
+  "Compile FORMS, the forms of a program, to a ROM for XO-CHIP. The program
+does what is written outside a function, in the order it is written, and
+ends when the last of it is done: a function called MAIN is one like any
+other, which the program calls, most often last. Gives back a COMPILED.
+Signals XO-LISP-ERROR.
+
+With MAIN, the name of a function that can be called with no arguments,
+that function is called after the rest, as if the call were written at
+the end, and what it gives back is left in V0, or V0 and V1.
 
 With PARTIAL the program need not be whole: it is checked as far as it
-goes, and NIL comes back if there is no MAIN yet."
+goes, and NIL comes back if it does nothing yet."
   (let ((*program* (make-program))
         (*expanded* (list 0))
         (*stood-for* (make-hash-table :test #'eq))
         (*pending-inline* '())
         (*global-inits* '())
+        (*written* 0)
+        (*main* (and main (typep main '(or string symbol character))
+                     (string main)))
+        (*calls-p* nil)
+        (*order* (make-hash-table :test #'eq))
+        (*uses* (make-hash-table :test #'eq))
+        (*start-steps* '())
+        (*start-places* '())
         (*code* '())
         (*used* '())
         (*gave-up* nil)
         (*definition* nil))
     (unless (guarded (check-written forms main) t)
       (return-from compile-program nil))
-    ;; A definition that can't be gone through is refused. The rest are
-    ;; not looked at then: they would be refused for what it defines,
-    ;; which is there.
+    ;; A form that can't be gone through is refused. The rest are not
+    ;; looked at then: they would be refused for what it defines, if it
+    ;; is a definition, which is there.
     (unless (every #'identity
                    (mapcar (lambda (form) (guarded (check-definition form) t)) forms))
       (return-from compile-program nil))
-    (setf main (string main))
+    (setf main (and main (string main)))
     ;; The catch is outside, since the refusal below can be the one that
     ;; stops the compiling.
     (catch 'stop-compiling
@@ -518,46 +810,67 @@ goes, and NIL comes back if there is no MAIN yet."
   "Refuse what can't be gone through: FORMS that are no list, a form that
 holds itself, and one too big to be a program for this machine."
   (unless (typep main '(or string symbol character))
-    (refuse 'malformed-form nil "~S can't be the name of the function to begin in."
+    (refuse 'malformed-form nil "~S can't be the name of the function to call last."
             main))
   (unless (handler-case (list-length forms) (error () nil))
-    (refuse 'malformed-form nil "A program is a list of definitions."))
+    (refuse 'malformed-form nil "A program is a list of forms."))
   t)
 
 (defun check-definition (form)
   "Refuse FORM if it holds itself, is nested too deep to follow, or is too
 big to be of a program for this machine."
   (unless (small-enough-p form)
-    ;; Where it is, and what it defines if that can be told, are said.
-    (let ((*place* (or (and *places* (gethash form *places*)) *place*))
-          (*definition* (and (consp form) (consp (cdr form))
-                             (symbolp (second form))
-                             (second form))))
+    ;; Where it is, and what it defines if it is a definition and that
+    ;; can be told, are said.
+    (let* ((defines-p (and (consp form) (symbolp (first form))
+                           (definer (first form))
+                           t))
+           (*place* (or (and *places* (gethash form *places*)) *place*))
+           (*definition* (and defines-p (consp (cdr form))
+                              (symbolp (second form))
+                              (second form))))
       (refuse 'malformed-form nil
-              "The definition that begins ~A holds itself, is nested too ~
-               deep, or is far too big for a program."
+              "The ~:[form~;definition~] that begins ~A holds itself, is ~
+               nested too deep, or is far too big for a program."
+              defines-p
               (let ((*print-length* 4) (*print-level* 3) (*print-circle* t))
                 (prin1-to-string form))))))
 
 (defun compile-written (forms main partial)
   (progn
     (define-all *library* :library t)
+    (note-order 0)
     (define-all forms)
     (let* ((functions (reverse (program-function-order *program*)))
            (written (remove-if (lambda (fn) (or (fn-library-p fn) (fn-inline-p fn)))
                                functions))
-           (main-fn (find-if (lambda (fn)
-                               (and (symbolp (fn-name fn))
-                                    (not (fn-library-p fn))
-                                    (string= main (symbol-name (fn-name fn)))))
-                             functions))
+           (main-fn (and main (find-main main :exactly partial)))
+           ;; Whether anything written outside a function is done.
+           (does-p (or *calls-p* (find nil *global-inits* :key #'first)))
            ;; The global variables first, so that their types are known to
            ;; the functions that use them.
-           (start (and main-fn (guarded (make-start main-fn)))))
-      (unless (or main-fn partial)
-        (guarded (refuse 'unknown-name nil
-                         "There is no function ~A for the program to begin in."
-                         main)))
+           (start (and (or main-fn *global-inits*)
+                       (guarded (make-start main-fn)))))
+      (cond ((or main-fn partial))
+            (main
+             (guarded (refuse 'unknown-name nil
+                              "There is no function ~A for the program to call last."
+                              main)))
+            ;; Refused, and not made a ROM that ends where it starts.
+            ((not does-p)
+             (guarded
+               (if (null forms)
+                   (refuse 'malformed-form nil
+                           "There is nothing in this program. What is ~
+                            written outside a function is what a program ~
+                            does, in order.")
+                   (refuse 'malformed-form nil
+                           "This program does nothing: it has only ~
+                            definitions. What is written outside a ~
+                            function is what it does, in order, so call ~
+                            a function after them~:[~;, as with (main) ~
+                            at the end~]."
+                           (find-main "MAIN" :exactly t))))))
       (dolist (fn functions)
         (guarded (check-parameters-not-global fn)))
       ;; Everything the program wrote is converted, so that a mistake in it
@@ -569,7 +882,8 @@ big to be of a program for this machine."
                (progn
                  (dolist (fn (if start (cons start written) written))
                    (guarded (convert-reachable fn seen)))
-                 (finish-function-values seen)))
+                 (prog1 (finish-function-values seen)
+                   (check-start-order))))
              (converted (append (and start (list start))
                                 (remove-if-not #'fn-body functions)
                                 (mapcar #'closure-fn
@@ -630,15 +944,16 @@ big to be of a program for this machine."
         (guarded
           (dolist (fn converted) (mark-tails fn))
           (check-recursion converted)
-          (and start (null *refusals*) (make-rom start main-fn)))))))
+          (and start (or main-fn does-p) (null *refusals*)
+               (make-rom start main-fn)))))))
 
-(defun check-program (forms &key (main "MAIN") partial)
+(defun check-program (forms &key main partial)
   "Compile FORMS as COMPILE-PROGRAM does, but gather what is refused: one
-mistake stops one definition, and the rest are still looked at. Gives back
-the refusals, in the order they were found, and the COMPILED if there were
-none. A definition that can't be gone through at all, which holds itself
-or is nested too deep, or a program that puts too much in place, is
-refused and the rest of the program is not looked at."
+mistake stops one definition, or one form outside a function, and the rest
+are still looked at. Gives back the refusals, in the order they were found,
+and the COMPILED if there were none. One that can't be gone through at
+all, which holds itself or is nested too deep, or a program that puts too
+much in place, is refused and the rest of the program is not looked at."
   (let* ((*collecting* t)
          (*refusals* '())
          (compiled (compile-program forms :main main :partial partial)))
@@ -664,7 +979,7 @@ refused and the rest of the program is not looked at."
                       "it ends inside a form, with a bracket left open."
                       (remove #\Newline (princ-to-string condition)))))))))
 
-(defun compile-rom (path &key output (main "MAIN"))
+(defun compile-rom (path &key output main)
   "Compile the program in the file at PATH, and write its ROM beside it, or
 to OUTPUT. Gives back where the ROM is, and the COMPILED."
   (let* ((compiled (compile-program (read-program path) :main main))
@@ -943,6 +1258,19 @@ and make each place that holds a number or NIL one of that type."
       (guarded
        (let ((*definition* (fn-name fn)) (*place* (fn-place fn)))
          (dolist (var (fn-parameters fn)) (settle-var var (fn-name fn)))
-         (setf (fn-body fn) (settle-node (fn-body fn)))
+         (if (fn-start-p fn)
+             ;; Each form of the start of the program where it was
+             ;; written, and then the series of them, as SETTLE-NODE-1
+             ;; leaves one whose parts are settled.
+             (let ((body (fn-body fn)))
+               (setf (series-forms body)
+                     (map-start-forms (lambda (each last-p)
+                                        (declare (ignore last-p))
+                                        (settle-node each))
+                                      fn body))
+               (when (and (null-p (null-of body)) (number-type-p (node-type body)))
+                 (setf (node-type body)
+                       (as-number-or-nil (node-type body) (node-form body)))))
+             (setf (fn-body fn) (settle-node (fn-body fn))))
          (when (and (null-p (fn-result-null fn)) (number-type-p (fn-result fn)))
            (setf (fn-result fn) (as-number-or-nil (fn-result fn) (fn-name fn)))))))))

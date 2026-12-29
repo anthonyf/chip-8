@@ -297,6 +297,18 @@ up, or 0 if the program has no heap."
            (label-address compiled "%HEAP-START"))
         0)))
 
+;;; The programs of the tests are definitions with a MAIN among them, and
+;;; what MAIN gives back is what a test looks at: so they are compiled with
+;;; MAIN named as the function to call last, which a program of its own
+;;; does by writing the call.
+(defun compile-main (forms &rest more)
+  "COMPILE-PROGRAM of FORMS, with MAIN called last unless MORE says otherwise."
+  (apply 'xo-lisp:compile-program forms (append more '(:main "MAIN"))))
+
+(defun check-main (forms &rest more)
+  "CHECK-PROGRAM of FORMS, with MAIN called last unless MORE says otherwise."
+  (apply 'xo-lisp:check-program forms (append more '(:main "MAIN"))))
+
 (defun compile-test (forms &key (main "MAIN"))
   "Compile FORMS as the running test's program, which a test does once."
   (let ((compiled (xo-lisp:compile-program forms :main main)))

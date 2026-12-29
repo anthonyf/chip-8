@@ -84,10 +84,13 @@
   </section>
 </main>
 <!-- A program of your own, to begin with. -->
-<script id="blank" type="text/plain">;;;; A program of your own. It begins in MAIN.
+<script id="blank" type="text/plain">;;;; A program of your own. What is written outside a function is done
+;;;; in order, so the call of MAIN at the end is where it begins.
 
 (defun main ()
   (loop))
+
+(main)
 </script>
 <!-- What the page starts with, the first time. -->
 <script id="starter" type="text/plain">;;;; A program in XO-Lisp. Compile and run it with the button above, or
@@ -117,6 +120,9 @@
     (move-ball)
     (draw ball *x* *y*)
     (wait 1)))
+
+;; What is written outside a function is what the program does, in order.
+(main)
 </script>
 <!-- The editor: see vendor/codemirror/README.md. -->
 <script src="vendor/codemirror/codemirror.js"></script>

@@ -58,9 +58,14 @@ read."))
                              :key #'car :test #'equal))
     (definition-name form)))
 
-(defun check-editing (&key (main "MAIN") partial)
-  "The refusals of the program being written."
-  (let ((*places* (make-hash-table :test #'eq)))
+(defun check-editing (&key main partial)
+  "The refusals of the program being written, MAIN being the name of the
+function it is to call last, if that is known yet."
+  ;; A definition compiled again keeps its turn, and one compiled alone
+  ;; is put last, wherever it is in the file: so until the whole program
+  ;; is looked at, nothing is held to the order it is written in.
+  (let ((*places* (make-hash-table :test #'eq))
+        (*any-order* partial))
     (loop for (nil form place) in *editing*
           do (setf (gethash form *places*) place))
     (check-program (mapcar #'second *editing*) :main main :partial partial)))
@@ -106,12 +111,28 @@ being compiled. A function that is not defined is no mistake until FINAL."
                    definitions, and no ROM was made. The first: ~A"
                   (first refusals))))))
 
+(defun main-so-far ()
+  "\"MAIN\", if the program being written has a DEFUN of just that
+name that can be called with no arguments. BUILD-ROM calls it unless it
+names another, and what is found only where code is made is found in what
+is reached from the function called last: so until BUILD-ROM is come to,
+each definition is checked as if MAIN were that one."
+  (loop for (nil form) in *editing*
+        thereis (and (consp form) (named-p (first form) "DEFUN")
+                     (proper-list-p form) (cddr form)
+                     (symbolp (second form))
+                     (string= "MAIN" (second form))
+                     (listp (third form))
+                     (or (null (third form))
+                         (named-p (first (third form)) "&OPTIONAL" "&KEY"))
+                     "MAIN")))
+
 (defun define-in-editor (whole)
   "What a definition's macro does: note it, check the program as it now
 stands, and expand to a form that notes it again when the file is loaded."
   (let ((place (source-place)))
     (note-definition whole place)
-    (report-refusals (check-editing :partial t) whole)
+    (report-refusals (check-editing :main (main-so-far) :partial t) whole)
     `(note-definition ',whole ',place)))
 
 (defmacro define-definition-macros (&rest names)
@@ -132,6 +153,41 @@ stands, and expand to a form that notes it again when the file is loaded."
   (start-program)
   '(start-program))
 
+(defun forms-left-out (path build)
+  "The forms in the file at PATH that are of the program which BUILD, a
+BUILD-ROM form, makes the ROM of, and are not among the definitions noted
+as the file is compiled: those that define nothing, between the
+DEFPROGRAM before BUILD, or the top of the file, and BUILD itself. A
+PROGN is its forms. NIL if the file can't be read, or BUILD is not in it."
+  (let* ((forms (ignore-errors (read-program path)))
+         (headed (lambda (form &rest names)
+                   (and (consp form) (symbolp (first form))
+                        (apply #'named-p (first form) names))))
+         ;; Which form of the file is being compiled, where that is known:
+         ;; else the first that is written as BUILD is.
+         (at (second (source-place)))
+         (end (if (and (integerp at) (< -1 at (length forms))
+                       (equal build (nth at forms)))
+                  at
+                  (position build forms :test #'equal)))
+         ;; With no DEFPROGRAM before it, the program is all the file so far.
+         (begin (and end (or (position-if (lambda (form)
+                                            (funcall headed form "DEFPROGRAM"))
+                                          forms :end end :from-end t)
+                             -1)))
+         (left '()))
+    (labels ((look (form)
+               (cond ((and (funcall headed form "PROGN") (proper-list-p form))
+                      (mapc #'look (rest form)))
+                     ((and (consp form) (symbolp (first form))
+                           (or (definer (first form))
+                               (funcall headed form "IN-PACKAGE" "DEFPACKAGE"
+                                        "DEFPROGRAM" "BUILD-ROM"))))
+                     (t (push form left)))))
+      (when begin
+        (mapc #'look (subseq forms (1+ begin) end))))
+    (nreverse left)))
+
 (defun write-rom (path &key (main "MAIN") source)
   "Compile the program being written, and write its ROM to PATH, which is
 taken from where SOURCE is."
@@ -149,7 +205,30 @@ taken from where SOURCE is."
 
 (defmacro build-rom (&whole whole &optional path (main "MAIN"))
   "Compile the program, and when the file is loaded write its ROM to PATH,
-beside the file. What takes the whole program to find is reported here."
-  (report-refusals (check-editing :main main) whole :final t)
-  `(write-rom ,path :main ,main
-                    :source ,(or *compile-file-truename* *load-truename*)))
+beside the file. What takes the whole program to find is reported here.
+So is a form of the file that defines nothing: it is no macro of this
+compiler's, so Lisp does it and the ROM is made without it."
+  ;; The function is named as it is where the file is read as text, so
+  ;; that the file is the same program both ways.
+  (let* ((name (or (rom-function-name main)
+                   ;; Put in words here, since a condition is printed
+                   ;; wherever it is caught.
+                   (error "~A"
+                          (let ((*print-pretty* nil) (*print-circle* t)
+                                (*print-length* 4) (*print-level* 3))
+                            (format nil *not-a-rom-function* main)))))
+         (source (or *compile-file-truename* *load-truename*))
+         (left-out (and source (probe-file source)
+                        (forms-left-out source whole))))
+    (when left-out
+      (warn "~D form~:P of this file, outside a function, ~:[are~;is~] not ~
+             in the ROM: a file that Lisp compiles has only its definitions ~
+             taken, and Lisp itself does the rest. Put what ~:[they do~;it ~
+             does~] in ~A, or compile the file with XO-LISP:COMPILE-ROM, ~
+             which takes every form. The first is ~A"
+            (length left-out) (null (rest left-out)) (null (rest left-out))
+            name
+            (let ((*print-length* 4) (*print-level* 3))
+              (prin1-to-string (first left-out)))))
+    (report-refusals (check-editing :main name) whole :final t)
+    `(write-rom ,path :main ,name :source ,source)))
