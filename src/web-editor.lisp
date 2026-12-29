@@ -6,13 +6,17 @@
 (in-package #:chip8/web-editor)
 
 (defun check (text)
-  "Compile the program in TEXT. Gives back a list of two: its problems,
-each as (message definition start-line start-column end-line end-column),
-and the bytes of its ROM, or NIL if it has problems. Lines are counted
-from 1 and columns from 0; a problem with no place has NIL for all four.
-Nothing is signaled: a compiler that stops is a problem of the program's."
+  "Compile the program in TEXT. Gives back a list of three: its problems,
+each as (message definition start-line start-column end-line end-column);
+the bytes of its ROM, or NIL if it has problems; and with a ROM, where in
+the text each part of its code was made from, each as (address start-line
+start-column end-line end-column), in the order of the addresses, as
+XO-LISP:CHECK-TEXT gives them. Lines are counted from 1 and columns from
+0; a problem with no place has NIL for all four, and so has code that is
+of nothing in the text. Nothing is signaled: a compiler that stops is a
+problem of the program's."
   (handler-case
-      (multiple-value-bind (problems compiled) (xo-lisp:check-text text)
+      (multiple-value-bind (problems compiled steps) (xo-lisp:check-text text)
         (list (loop for problem in problems
                     collect (list (xo-lisp:problem-message problem)
                                   (let ((definition (xo-lisp:problem-definition problem))
@@ -23,19 +27,21 @@ Nothing is signaled: a compiler that stops is a problem of the program's."
                                   (xo-lisp:problem-end-line problem)
                                   (xo-lisp:problem-end-column problem)))
               (and compiled
-                   (coerce (xo-lisp:compiled-bytes compiled) 'list))))
+                   (coerce (xo-lisp:compiled-bytes compiled) 'list))
+              steps))
     ((or error storage-condition) (condition)
       (list (list (list (format nil "The compiler stopped, which is a mistake ~
                                      of its own: ~A"
                                 (remove #\Newline (princ-to-string condition)))
                         nil nil nil nil nil))
+            nil
             nil))))
 
 (defun main ()
   "Start the emulator with no program, and give the page the functions that
 CHIP8/WEB does and one more: xoLispCheck(text), which compiles a program
-and gives back [problems, bytes] as CHECK has them, with arrays for the
-lists and null for NIL."
+and gives back [problems, bytes, steps] as CHECK has them, with arrays for
+the lists and null for NIL."
   (multiple-value-bind (session game) (chip8/web:make-emulator)
     (chip8/web:give-page-functions session game)
     (js:set (js:global) "xoLispCheck"

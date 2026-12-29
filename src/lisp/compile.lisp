@@ -6,11 +6,16 @@
 
 (defstruct compiled
   bytes            ; the ROM, as chip8:load-rom takes it
-  assembly         ; the assembler forms it was made from
-  labels           ; (label . address), in order
+  assembly         ; the assembler forms it was made from, without the
+                   ; labels that only say where a form's code begins
+  labels           ; (label . address), in order, without those labels
   functions        ; (name . address), for the map
   variables        ; (name . address) of each global variable
-  result)          ; the type of what the function called last gives back
+  result           ; the type of what the function called last gives back
+  sources)         ; (address place . forms), in order: where the code of
+                   ; other forms begins, those forms, the innermost first,
+                   ; and where what they are in was written. See
+                   ; NOTE-SOURCE.
 
 (defvar *collecting* nil
   "True while refusals are gathered, one for each definition, and not
@@ -588,6 +593,8 @@ calls what it will itself."
     (setf (fn-body start)
           (make-series :forms (append inits (and call (list call)))
                        :type (if call (node-type call) :void)))
+    ;; It is of no form: each of its forms is of its own.
+    (setf (gethash (fn-body start) *node-forms*) '())
     ;; With every form refused and no MAIN, there is nothing to start in.
     (and (series-forms (fn-body start)) start)))
 
@@ -715,7 +722,12 @@ it was named by whoever compiles the program."
               (some (lambda (fn) (contains-p #'second-plane-p (fn-body fn)))
                     fns)))
     (dolist (fn fns)
-      (let ((*fn* fn) (*definition* (fn-name fn)) (*place* (fn-place fn)))
+      (let ((*fn* fn) (*definition* (fn-name fn)) (*place* (fn-place fn))
+            (*source-forms* '())
+            ;; What calls a function kept as a value has the place of
+            ;; the first FUNCALL of its type, and is of no form there.
+            (*source-placed* (not (find fn (program-dispatchers *program*)
+                                        :key #'second))))
         (emit-label (fn-label fn))
         (cond ((fn-start-p fn)
                ;; What MAIN gives is left where a test can read it.
@@ -725,6 +737,9 @@ it was named by whoever compiles the program."
                (emit 'exit))
               (t (gen-tail (fn-body fn))))))
     (check-depth start fns)
+    ;; What follows is no form's.
+    (let ((*source-forms* '()) (*place* nil))
+      (note-source))
     (dolist (name (reverse *used*))
       (dolist (form (third (routine name)))
         (push form *code*)))
@@ -733,7 +748,10 @@ it was named by whoever compiles the program."
           do (emit-label label)
              (push (cons 'bytes bytes) *code*))
     (emit-label '%heap-start)
-    (let ((assembly (reverse *code*)))
+    (let ((assembly (reverse *code*))
+          (notes (make-hash-table :test #'eq)))
+      (loop for (label) in *source-notes*
+            do (setf (gethash label notes) t))
       (multiple-value-bind (bytes labels) (assemble-forms assembly)
         (let ((end (cdr (assoc '%code-end labels))))
           (when (> (+ chip8:+program-start+ (length bytes)) 65536)
@@ -748,7 +766,17 @@ it was named by whoever compiles the program."
                     (- end chip8:+program-start+)
                     (- +code-end+ chip8:+program-start+))))
         (make-compiled
-         :bytes bytes :assembly assembly :labels labels
+         :bytes bytes
+         ;; The labels that only say where a form's code begins are
+         ;; not among the program's.
+         :assembly (remove-if (lambda (form) (gethash form notes)) assembly)
+         :labels (remove-if (lambda (entry) (gethash (car entry) notes))
+                            labels)
+         :sources (let ((addresses (make-hash-table :test #'eq)))
+                    (loop for (label . address) in labels
+                          do (setf (gethash label addresses) address))
+                    (loop for (label . rest) in (reverse *source-notes*)
+                          collect (cons (gethash label addresses) rest)))
          :functions (loop for fn in fns
                           collect (cons (fn-name fn)
                                         (cdr (assoc (fn-label fn) labels))))
@@ -783,6 +811,12 @@ goes, and NIL comes back if it does nothing yet."
         (*start-steps* '())
         (*start-places* '())
         (*code* '())
+        (*source-notes* '())
+        (*node-forms* (make-hash-table :test #'eq))
+        (*converting* '())
+        (*source-forms* '())
+        (*source-noted* (cons nil nil))
+        (*source-placed* t)
         (*used* '())
         (*gave-up* nil)
         (*definition* nil))

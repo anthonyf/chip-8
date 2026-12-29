@@ -2467,6 +2467,19 @@ test is adding a line:
 - `defsprite`, with the kind of a sprite in its type.
 - **Every definition's mistakes in one go**: `xo-lisp:check-program` gives
   them all back, one mistake stopping one definition.
+- **Where the code was made from.** As code is made, the form it is made
+  for is noted, and `xo-lisp:check-text` gives back, with the ROM, where
+  in the text each part of the code came from: the address it begins at,
+  and the lines and columns of the form. It is the innermost form that
+  was written: each node keeps the forms it was converted in, out through
+  the macros that made them and the calls of inline functions they were
+  put in place of. So what a macro made is shown as the form it made it
+  of, a function put in place as its own body if that is in the text and
+  as the call if it is not, and the routines that come with the language
+  as nothing. The page with the editor marks that form while the program
+  is paused with the debugger shown, and steps from one form to the
+  next. The notes are labels that make no bytes, so a ROM is the same
+  with them.
 - **The editor**, as "Going to the place" has it. In the package
   `xo-lisp-user`, `defun`, `defvar`, `defstruct`, `defsprite` and the rest
   are macros, and a program is a Lisp file of them between `(defprogram

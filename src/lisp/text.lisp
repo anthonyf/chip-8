@@ -4,7 +4,8 @@
 ;;;;     (check-text "(defun main () (frob 1)) (main)")
 ;;;;
 ;;;; gives back the problems, each with a message and the lines and columns
-;;;; it is at, and the COMPILED if there were none.
+;;;; it is at, and the COMPILED if there were none, with where in the text
+;;;; each part of its code was made from.
 (in-package #:xo-lisp)
 
 (defstruct problem
@@ -269,10 +270,72 @@ such form is the next one written."
                         :end-line end-line :end-column end-column)))
       (make-problem :message message :definition definition)))
 
+(defun macro-spans (forms spans)
+  "Where each DEFMACRO written in FORMS is, at any depth: a list of spans."
+  (let ((seen (make-hash-table :test #'eq))
+        (found '()))
+    (labels ((walk (form)
+               (loop while (and (consp form) (not (gethash form seen)))
+                     do (setf (gethash form seen) t)
+                        (when (and (named-p (first form) "DEFMACRO")
+                                   (gethash form spans))
+                          (push (gethash form spans) found))
+                        (walk (car form))
+                        (setf form (cdr form)))))
+      (walk forms))
+    found))
+
+(defun source-steps (compiled forms spans starts)
+  "Where in the text the code of COMPILED was made from, for whoever steps
+through it: a list of (address start-line start-column end-line
+end-column), in the order of the addresses. The code from one address to
+the next was made from the form written there, the innermost that was
+written in the text: what a macro made is shown as the form it made it
+of, and what is of no form that was written, as the function it is in.
+The lines and columns are NIL for code that is of nothing in the text, as
+that of the functions that come with the language. FORMS are the forms
+of the text, SPANS says where each list of it is, and STARTS where each
+line of it begins."
+  (let ((macros (macro-spans forms spans))
+        (steps '()))
+    (flet ((span-of (form)
+             ;; What is written in a DEFMACRO, and quoted there, is what
+             ;; the macro made wherever it is called: that is of the call.
+             (let ((span (gethash form spans)))
+               (and span
+                    (notany (lambda (macro)
+                              (<= (car macro) (car span) (cdr span) (cdr macro)))
+                            macros)
+                    span))))
+      (loop for (address place . made-in) in (compiled-sources compiled)
+            for span = (or (some #'span-of made-in)
+                           (and (consp place) (consp (cdr place))
+                                (cdr place)))
+            do (cond
+                 ;; Nothing was made between the last and this.
+                 ((and steps (eql address (first (first steps))))
+                  (setf (rest (first steps)) span))
+                 (t (push (cons address span) steps)))
+               ;; The same form went on.
+               (when (and (rest steps)
+                          (equal (rest (first steps)) (rest (second steps))))
+                 (pop steps))))
+    (loop for (address . span) in (nreverse steps)
+          collect (if span
+                      (multiple-value-bind (start-line start-column)
+                          (line-and-column (car span) starts)
+                        (multiple-value-bind (end-line end-column)
+                            (line-and-column (cdr span) starts)
+                          (list address start-line start-column
+                                end-line end-column)))
+                      (list address nil nil nil nil)))))
+
 (defun check-text (text &key main)
   "Compile the program in TEXT, a string. Gives back its problems, in the
 order they were found, and the COMPILED if there were none. Text that
-can't be read all through has that as its one problem."
+can't be read all through has that as its one problem. With a COMPILED
+comes a third value, for whoever steps through the program: where in the
+text each part of its code was made from, as SOURCE-STEPS has it."
   (multiple-value-bind (forms spans trouble atoms) (read-text text)
     (let ((starts (line-starts text)))
       (if trouble
@@ -300,4 +363,6 @@ can't be read all through has that as its one problem."
                                        (refusal-message refusal)
                                        (refusal-definition refusal)
                                        span starts)))
-                      compiled)))))))
+                      compiled
+                      (and compiled
+                           (source-steps compiled forms spans starts)))))))))

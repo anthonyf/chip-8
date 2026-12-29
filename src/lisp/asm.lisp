@@ -306,6 +306,7 @@ instruction holds in itself."
                                          collect (operand thing instruction at))))
                      (when (named-p (first instruction) "CALL")
                        (pushnew "%ASM-CALL" (fn-uses *fn*) :test #'string=))
+                     (note-source)
                      (push (cons (first instruction) operands) *code*)
                      (setf free (append lent free)
                            lent '()))))

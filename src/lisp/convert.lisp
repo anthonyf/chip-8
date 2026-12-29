@@ -726,12 +726,31 @@ function being converted uses THING, in case it is called at the start."
              ~:*~A is defined further on."
             name :about name)))
 
+(defvar *node-forms* nil
+  "A table, while a program is compiled, from a node to the forms it was
+converted in, the innermost first: the form it is of, then what that was
+written in or was made of by a macro, and so on out, through the call of
+an inline function that its body was put in place of. So whoever steps
+through the program can be shown, for the code of a node that is of no
+form that was written, the nearest form that was.")
+(defvar *converting* '() "The forms being converted, the innermost first.")
+
+(defun of-the-forms-of (made node)
+  "MADE, a node that the compiler made to go round NODE, as being of the
+forms that NODE was converted in: all of it, what it does after NODE
+too."
+  (when *node-forms*
+    (multiple-value-bind (forms known) (gethash node *node-forms*)
+      (when known (setf (gethash made *node-forms*) forms))))
+  made)
+
 (defun convert (form &optional (context :value))
   "The node for FORM. CONTEXT is :VALUE, where its value is used as it is;
 :ANY, where it is given to a place, and may be a number or NIL; :TEST,
 where it is only tested, and may be one too; or :EFFECT, where it is not
 wanted."
   (let* ((*depth* (1+ *depth*))
+         (*converting* (if (consp form) (cons form *converting*) *converting*))
          (node (progn
                  (when (> *depth* *deepest*)
                    (refuse 'malformed-form nil
@@ -740,6 +759,9 @@ wanted."
                             that is deeper than the compiler follows."
                            *deepest*))
                  (convert-form form context))))
+    ;; A node that a form inside this one was converted to keeps that.
+    (when (and *node-forms* (not (nth-value 1 (gethash node *node-forms*))))
+      (setf (gethash node *node-forms*) *converting*))
     (cond ((not (eq context :value)) node)
           ;; What is known now to be a number or NIL, as a variable that
           ;; is declared one is: it is the number, or the program stops.
@@ -819,8 +841,14 @@ whether the LAMBDA came with the language."
                                 collect (let ((node (convert each (if more :effect context))))
                                           (narrow-after node)
                                           node)))))
-             (make-series :forms nodes :form form
-                            :type (node-type (first (last nodes))))))))
+             (let ((series (make-series :forms nodes :form form
+                                        :type (node-type (first (last nodes))))))
+               ;; What comes after the last of them, as the freeing of
+               ;; what was bound round them, is of the form they are in
+               ;; and not of the first of them.
+               (when *node-forms*
+                 (setf (gethash series *node-forms*) *converting*))
+               series)))))
 
 (defun convert-variable (name)
   (let ((local (cdr (assoc name *vars*))))

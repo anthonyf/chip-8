@@ -8,7 +8,69 @@
 (defvar *code* '() "The forms made so far, last first.")
 (defvar *used* '() "The routines the program calls.")
 
-(defun emit (&rest form) (push form *code*))
+;;; What the code is made from is noted as it is made, so that whoever
+;;; steps through the program can be shown the form that is being done.
+
+(defvar *source-forms* '()
+  "The forms that code is being made for, the innermost first: those that
+the node it is made for was converted in. See *NODE-FORMS*.")
+(defvar *source-noted* (cons nil nil)
+  "What *SOURCE-FORMS* was at the instruction made last, and what the
+place was: (forms . place).")
+(defvar *source-placed* t
+  "Whether the code being made is of the definition at *PLACE*. Not that
+of a function the compiler wrote, which has the place of what it is
+refused at.")
+(defvar *source-notes* '()
+  "(label place . forms), last first: a label where the code of other
+forms begins, what *SOURCE-FORMS* was there, and where the definition, or
+the form outside a function, that they are in was written.")
+
+(defun note-source ()
+  "Note that the code made from here on is of the forms being made code
+for, if that of the instruction before was of others."
+  (let ((place (and *source-placed* *place*)))
+    (unless (and (eq *source-forms* (car *source-noted*))
+                 (eq place (cdr *source-noted*)))
+      ;; The assembler tells labels by their names: each of these has
+      ;; one of its own, which no label of the compiler's has.
+      (let ((label (make-symbol (format nil "%AT-~D" (length *source-notes*)))))
+        (push label *code*)
+        (push (list* label place *source-forms*) *source-notes*)
+        (setf *source-noted* (cons *source-forms* place))))))
+
+(defun node-source-forms (node)
+  "The forms that NODE was converted in, and whether they are known: of a
+form outside every other there are none. Of what the compiler made
+afterwards, some is entered as being of a node's forms where it is made:
+see OF-THE-FORMS-OF. Of the rest, a binding is of the forms of what is
+in it, and a series of those of its last node, which is what it was made
+round when it frees something first. Nothing else is known to be of any:
+not a series that ends in a freeing, nor what checks a value or says
+what kind it is. Those are of whatever they are in."
+  (multiple-value-bind (forms known) (gethash node *node-forms*)
+    (if known
+        (values forms t)
+        (typecase node
+          (binding (node-source-forms (binding-body node)))
+          (series (node-source-forms (first (last (series-forms node)))))
+          (t (values nil nil))))))
+
+(defun source-forms-with (node)
+  "What *SOURCE-FORMS* is while code is made for NODE: the forms it was
+converted in, or for a node that has none, those of the node it is part
+of."
+  (multiple-value-bind (forms known) (node-source-forms node)
+    (if known forms *source-forms*)))
+
+(defmacro with-source ((node) &body body)
+  "Do BODY, which makes the code of NODE."
+  `(let ((*source-forms* (source-forms-with ,node)))
+     ,@body))
+
+(defun emit (&rest form)
+  (note-source)
+  (push form *code*))
 (defun emit-label (label) (push label *code*))
 
 (defun v (number)
@@ -455,7 +517,8 @@ and no more, so that it may wrap where they are all that is kept."
 (defun gen (node)
   "Work NODE out, into V0 or V0:V1."
   (let ((*wrapping* (and *wrapping* (transparent-p node))))
-    (gen-1 node)))
+    (with-source (node)
+      (gen-1 node))))
 
 (defun gen-1 (node)
   (multiple-value-bind (value known) (constant-value node)
@@ -499,7 +562,8 @@ and no more, so that it may wrap where they are all that is kept."
 (defun gen-effect (node)
   "Run NODE for what it does. Its value is not wanted."
   (let ((*wrapping* nil))
-    (gen-effect-1 node)))
+    (with-source (node)
+      (gen-effect-1 node))))
 
 (defun masked-p (node)
   "Whether NODE is a LOGAND that keeps only low bits, perhaps with its
@@ -573,19 +637,20 @@ something: Common Lisp makes nothing of NIL there."
 (defun gen-tail (node)
   "Work NODE out as the last thing its function does, and return."
   (flet ((plain () (gen node) (emit 'ret)))
-    (typecase node
-      (call (if (call-tail-p node) (gen-tail-call node) (plain)))
-      (conditional
-       (if (nth-value 1 (constant-truth (conditional-test node)))
-           (gen-tail (first (live-branches node)))
-           (gen-conditional node #'gen-tail :returns t)))
-      (binding
-       (gen-bindings node)
-       (gen-tail (binding-body node)))
-      (series
-       (loop for (each . more) on (series-forms node)
-             do (if more (gen-effect each) (gen-tail each))))
-      (t (plain)))))
+    (with-source (node)
+      (typecase node
+        (call (if (call-tail-p node) (gen-tail-call node) (plain)))
+        (conditional
+         (if (nth-value 1 (constant-truth (conditional-test node)))
+             (gen-tail (first (live-branches node)))
+             (gen-conditional node #'gen-tail :returns t)))
+        (binding
+         (gen-bindings node)
+         (gen-tail (binding-body node)))
+        (series
+         (loop for (each . more) on (series-forms node)
+               do (if more (gen-effect each) (gen-tail each))))
+        (t (plain))))))
 
 (defun gen-into (node var)
   "Work NODE out and put it in VAR."
@@ -687,7 +752,8 @@ RETURNS says that each branch ends by leaving the function."
   "Go to LABEL if NODE is true, when SENSE, or if it is false, when not.
 Otherwise go on."
   (let ((*wrapping* nil))
-    (gen-test-1 node label sense)))
+    (with-source (node)
+      (gen-test-1 node label sense))))
 
 (defun gen-test-1 (node label sense)
   (multiple-value-bind (truth known) (constant-truth node)
@@ -1324,21 +1390,22 @@ makes the code that jumps on it."
 (defun gen-first-or-nil (node)
   "NODE, which ends in the first of a list of numbers, as a number or NIL:
 NIL if the list is empty."
-  (etypecase node
-    (binding (gen-bindings node)
-     (gen-first-or-nil (binding-body node)))
-    (series (loop for (each . more) on (series-forms node)
-                  do (if more (gen-effect each) (gen-first-or-nil each))))
-    (primitive
-     (if (string= "%POP" (primitive-name node))
-         (gen-pop node :maybe)
-         (let ((end (make-label)))
-           (gen (first (primitive-arguments node)))
-           (skip-if-nil end)
-           (point)
-           (emit 'ld (v 1) '[i])
-           (emit 'ld (v 0) 1)
-           (emit-label end))))))
+  (with-source (node)
+    (etypecase node
+      (binding (gen-bindings node)
+       (gen-first-or-nil (binding-body node)))
+      (series (loop for (each . more) on (series-forms node)
+                    do (if more (gen-effect each) (gen-first-or-nil each))))
+      (primitive
+       (if (string= "%POP" (primitive-name node))
+           (gen-pop node :maybe)
+           (let ((end (make-label)))
+             (gen (first (primitive-arguments node)))
+             (skip-if-nil end)
+             (point)
+             (emit 'ld (v 1) '[i])
+             (emit 'ld (v 0) 1)
+             (emit-label end)))))))
 
 ;;; What is given to a place that holds a number or NIL, and one of those
 ;;; read as the number it has been found to be. The byte that says which

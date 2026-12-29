@@ -805,8 +805,10 @@ it ends, and refuse a value that borrows from them."
 
 (defun wrap-temporaries (node temporaries)
   (if temporaries
-      (finish-binding (make-binding :vars temporaries :body node
-                                    :type (node-type node) :form (node-form node))
+      (finish-binding (of-the-forms-of
+                       (make-binding :vars temporaries :body node
+                                     :type (node-type node) :form (node-form node))
+                       node)
                       temporaries)
       node))
 
@@ -854,8 +856,10 @@ function."
        (if (eq :fresh (kind-of node))
            ;; Nothing wants it, so it is freed.
            (let ((var (owner-temporary node)))
-             (make-binding :vars (list var) :type :void :form (node-form node)
-                           :body (make-release :var var :type :void)))
+             (of-the-forms-of
+              (make-binding :vars (list var) :type :void :form (node-form node)
+                            :body (make-release :var var :type :void))
+              node))
            node)))))
 
 (defun lend (node collect)
@@ -1555,8 +1559,10 @@ becomes of each."
 (defun bind-round (vars node)
   "NODE inside a LET of VARS, if there are any."
   (if vars
-      (make-binding :vars vars :body node
-                    :type (node-type node) :form (node-form node))
+      (of-the-forms-of
+       (make-binding :vars vars :body node
+                     :type (node-type node) :form (node-form node))
+       node)
       node))
 
 (defun guard-jumps (node)
