@@ -1,209 +1,355 @@
 # chip8
 
-A CHIP-8 emulator with a debugger, built on lumen. It runs in a desktop window
-and in a browser from the same code.
+A CHIP-8, SUPER-CHIP and XO-CHIP emulator with a debugger, written in Common
+Lisp. It comes with XO-Lisp, a small Lisp that compiles to XO-CHIP programs.
+The same code runs in a desktop window and in a browser.
 
-With it is XO-Lisp, a small Lisp that compiles to programs for it, and a
-page to write one in beside the emulator that runs it.
+- **[Play in the browser](https://anthonyf.github.io/chip-8/)**: a gallery
+  of games and test ROMs. You can also open a ROM file of your own.
+- **[Write a program](https://anthonyf.github.io/chip-8/edit.html)**: an
+  XO-Lisp editor beside the emulator. The compiler runs in the page.
+  [Snake](https://anthonyf.github.io/chip-8/edit.html?example=snake) and
+  [Swarm](https://anthonyf.github.io/chip-8/edit.html?example=swarm) are
+  there to read and change.
+- **[The ROMs](roms/)**: eight [test ROMs](roms/README.md) and 22
+  [XO-CHIP games and demos](roms/xo-chip/).
+
+![Chicken Scratch](web/shots/chickenScratch.png)
+![Skyward](web/shots/skyward.png)
+![Super NeatBoy](web/shots/superneatboy.png)
 
 ## Setup
 
-It needs [SBCL](https://www.sbcl.org), and for the window
-[ocicl](https://github.com/ocicl/ocicl) (run `ocicl setup` once) with GLFW
-and OpenAL, as lumen's README says.
+You need [SBCL](https://www.sbcl.org). The desktop window also needs
+[ocicl](https://github.com/ocicl/ocicl) (run `ocicl setup` once), GLFW and
+OpenAL.
 
-[lumen](https://github.com/anthonyf/lumen) draws the emulator and takes
-its keys. It is not fetched: check it out beside this directory, as
-`../lumen`, or set `LUMEN` to where it is. The machine, the assembler and
-the compiler use nothing of it.
+The window, input and sound come from
+[lumen](https://github.com/anthonyf/lumen). Clone it next to this
+directory as `../lumen`, or set `LUMEN` to its path. The machine, the
+assembler and the XO-Lisp compiler don't use it.
 
 ## Run
-
-From this directory:
 
     sbcl --load run.lisp roms/3-corax+.ch8
     sbcl --load run.lisp roms/8-scrolling.ch8 xo-chip
 
-The second word is the machine to be: `chip-8` if it's left out,
-`super-chip` or `xo-chip`.
+The second argument is the machine: `chip-8` (the default), `super-chip` or
+`xo-chip`.
 
-The keypad is on `1234`, `QWER`, `ASDF` and `ZXCV`, and can be clicked or
-tapped. As in Octo, Space is the keypad's 6 as well, and the arrows are its 5,
-7, 8 and 9, where W, A, S and D are: programs written with Octo say "press
-space" and "use the arrows". P pauses and continues, Enter runs one
-instruction, Backspace starts the program again, and Esc quits. L shows and
-hides the debugger, and K the keypad: with neither, the game has the whole
-window.
+| Key | What it does |
+| --- | --- |
+| `1234` `QWER` `ASDF` `ZXCV` | The keypad. It can also be clicked or tapped. |
+| Space | Keypad 6, as in Octo |
+| Arrows | Keypad 5, 7, 8 and 9, the same as W, A, S and D |
+| P | Pause and continue |
+| Enter | Run one instruction |
+| Backspace | Restart the program |
+| L | Show or hide the debugger |
+| K | Show or hide the keypad |
+| Esc | Quit |
 
-Beside the screen are the registers, the top of the stack, the sprite that I
-points at, and the program around PC. Each row of the program is two bytes,
-shown also as two rows of pixels, so sprites stand out from instructions.
+With the debugger and keypad both hidden, the game fills the window.
 
-The program listing stays still while PC moves down it, and moves only when PC
-leaves it. Scrolling it pauses the program: with the wheel, by dragging it, or
-with Page Up and Page Down. It goes back to PC, if PC is no longer on it, when
-you continue, step or reset.
+The debugger shows the registers, the top of the stack, the sprite that `I`
+points at, and the program around `PC`. Each row of the listing is two
+bytes, drawn as two rows of pixels as well, so sprites stand out from
+instructions.
 
-In a REPL, load `setup.lisp`, then `(asdf:load-system "chip8/desktop")` and
-call `(chip8/desktop:run "roms/2-ibm-logo.ch8" :platform :xo-chip
-:speed 15 :paused t)`. `:speed` is in instructions per sixtieth of a second;
-without it, the program runs at a speed that suits the platform.
+Scrolling the listing pauses the program. Use the wheel, drag it, or press
+Page Up and Page Down. It jumps back to `PC` when you continue, step or
+reset.
 
-## In a browser
+From a REPL:
 
-`build-web.sh` builds it into `build/web/`, with
-[Clysm](https://github.com/cxxxr/clysm) checked out as `../clysm`, or
-wherever `CLYSM` says. There are three pages, all in `web/`:
+```lisp
+(load "setup.lisp")
+(asdf:load-system "chip8/desktop")
+(chip8/desktop:run "roms/2-ibm-logo.ch8" :platform :xo-chip :speed 15 :paused t)
+```
 
-- `index.html` is the gallery: a picture of each program and of each test
-  ROM, to choose one from. It can also open a ROM file of your own, which
-  stays in your browser.
-- `play.html` is the emulator, with the program in its address. Its buttons
-  show and hide the keypad and the debugger, and its settings are the machine
-  and the speed. A game starts with only the game; a test ROM or a file of
-  your own starts with the debugger.
-- `edit.html` has a program in XO-Lisp on the left and the emulator on the
-  right. The compiler is in the page, in `editor.wasm` with the emulator:
-  the button compiles the program and runs it, or lists what is wrong and
-  goes to where each problem is. Another downloads the ROM. The program
-  stays in your browser. It is checked as it is written, and what is wrong
-  is underlined. The editor is CodeMirror, in `web/vendor/codemirror/`,
-  which colors the program; `web/xo-lisp-mode.js` indents it as Lisp is. The
-  examples are there to choose, each kept apart as you change it, beside a
-  program of your own; `edit.html?example=swarm` opens one and runs it, as
-  the gallery's links do.
-
-The gallery's pictures are in `web/shots/`. `sbcl --script tools/shots.lisp`
-makes them again, by running each program for ten seconds with no window.
+`:speed` is instructions per sixtieth of a second. Without it, the program
+runs at a speed that suits the platform.
 
 ## XO-Lisp
 
-`src/lisp/` is a compiler for XO-Lisp, a small Lisp that compiles to XO-CHIP
-programs. `docs/lisp-design.md` is its design, and ends with what is built.
-`examples/snake.lisp` is a game written in it:
+XO-Lisp looks like Common Lisp and compiles straight to XO-CHIP
+instructions, with no interpreter in the ROM. Two things set it apart from
+other Lisps:
+
+- **Static type inference.** The compiler works out the type of every
+  variable and expression, so you rarely have to write one.
+- **A Rust-style borrow checker.** Every value on the heap has one owner.
+  The compiler checks ownership and borrowing, and puts in the code that
+  frees each value.
+
+Together they make it a Lisp with no garbage collector, which is what lets
+it fit a machine this small.
+
+Try it in the [editor](https://anthonyf.github.io/chip-8/edit.html), or
+build a file from the command line:
 
     sbcl --load tools/xo-lisp.lisp examples/snake.lisp
     sbcl --load run.lisp examples/snake.ch8 xo-chip
 
-In an editor, with `(asdf:load-system "chip8/lisp")` done, compiling
-`snake.lisp` or one definition in it checks the program, and what is refused
-is reported at the form that is wrong. Loading the file writes the ROM.
+### A small program
 
-`(xo-lisp:check-text "...")` compiles a program that is a string, as an
-editor holds it, and gives back what is wrong with it: each problem with
-its message and the lines and columns it is at.
+A dot that the arrow keys move:
 
-The compiler is written to run in Clysm as well as in SBCL, so that a page
-can compile a program itself. `tools/check-clysm.sh` compiles it with
-Clysm and checks that it makes the same ROMs of the examples there.
+```lisp
+(in-package #:xo-lisp-user)
 
-`examples/swarm.lisp` is another, built and run the same way: bugs come in
-from the edges and make for a ship that shoots them, on the screen of 128
-by 64 and in two colours. Its bugs and shots
-are structures in lists on the heap, made as they come and freed as they
-go.
+(defprogram dot)
 
-In a REPL, `(asdf:load-system "chip8/lisp")`, then
-`(xo-lisp:compile-program '((defun main () (+ 1 2))))` gives the ROM, and
-`(xo-lisp:compile-rom "examples/snake.lisp")` writes one from a file.
+(defsprite dot
+  "##......"
+  "##......")
 
-## Test
+(defvar *x* 31)
+(defvar *y* 15)
 
-    (asdf:test-system "chip8")
+(defun draw-dot () (draw dot *x* *y*))
 
-This runs the test ROMs without a window and compares what they draw with the
-pictures in `tests/expected/`. After a change that is meant to alter a
-picture, call `(chip8/tests:record)` and look at the difference.
+(defun main ()
+  (draw-dot)
+  (loop
+    (draw-dot)                          ; drawing it again erases it
+    (cond ((key-down-p 7) (when (> *x* 0) (decf *x*)))
+          ((key-down-p 9) (when (< *x* 62) (incf *x*)))
+          ((key-down-p 5) (when (> *y* 0) (decf *y*)))
+          ((key-down-p 8) (when (< *y* 30) (incf *y*))))
+    (draw-dot)
+    (wait 1)))
 
-## Write a program
+(build-rom "dot.ch8")
+```
 
-`chip8:assemble` makes a ROM's bytes from a program written as a list:
+A program is the definitions between `defprogram` and `build-rom`, and it
+starts at `main`. Sprites are written as pictures. `draw`, `key-down-p` and
+`wait` are some of the built-in functions for the screen, keys, timers and
+sound.
 
-    (chip8/desktop:run
-     (chip8:assemble
-      '((ld v0 10)              ; x
-        (ld v1 12)              ; y
-        (ld i ball)             ; a label, before it is there
-        (ld v2 6)
-        (drw v0 v1 4)           ; show the ball
-        wait                    ; a symbol by itself is a label
-        (sknp v2)               ; skip the next unless key 6 is down
-        (jp move)
-        (jp wait)
-        move
-        (drw v0 v1 4)           ; drawn again where it is, it is gone
-        (add v0 1)
-        (drw v0 v1 4)           ; and it is shown one to the right
-        (jp wait)
-        ball
-        (bytes #b01100000 #b11110000 #b11110000 #b01100000))))
+### What the language has
 
-An instruction is written as the debugger shows it, without the commas: `LD
-V0, #0A` is `(ld v0 10)`, `LD ST, V2` is `(ld st v2)`, and `DRW V0, V1, 4` is
-`(drw v0 v1 4)`. Nothing in the assembler is about any one instruction: it
-reads the same table as the interpreter and the disassembler, and finds which
-instruction a form is by its shape. `(bytes ...)` puts bytes in as they are,
-for sprites and sounds. XO-CHIP's four-byte load is `(ld i (long address))`.
+- `defun`, `defvar`, `defconstant`, `defmacro`, `defstruct` and `defsprite`
+- `let`, `setq`, `if`, `cond`, `case`, `when`, `unless`, `loop`, `dolist`,
+  `return-from`, `incf`, `push`, `pop` and the rest of the usual macros
+- Integers of 8 and 16 bits, signed and unsigned. Arithmetic that overflows
+  its inferred type stops the program, unless you ask it to wrap.
+- Lists, structures and arrays on a heap
+- Functions as values, with `#'name`, `lambda` and `funcall`, and `mapc`,
+  `mapcar` and `reduce`
+- `asm`, for writing instructions directly
+- Tail calls compiled as jumps
 
-Give `:platform` for a SUPER-CHIP or XO-CHIP program; an instruction that the
-platform lacks is refused, and what is wrong with a program is said with the
-form that it is wrong in. `chip8:instruction-form` goes the other way, from
-an instruction's number to its form. A program is a list, so Lisp is its
-macro language: build it with backquote and functions.
+There is no recursion. The machine's call stack is sixteen deep, so the
+compiler refuses a function that can call itself and shows the loop of
+calls.
 
-## Layout
+A program that goes wrong while it runs stops and draws what happened:
+out of memory, an index outside its array, a division by zero.
 
-- `src/machine.lisp`: the machine. No dependencies, and no lumen. The
-  instructions are one table, `define-instructions`, from which the
-  interpreter and the disassembler are both made.
-- `src/assembler.lisp`: programs as lists of Lisp forms, assembled by the
-  same table.
-- `src/game.lisp`: the machine as a lumen game. It decides where things go
-  and what they say; lumen does the drawing, input and sound.
-- `src/desktop.lisp`, `src/web.lisp`: the two ways to start it.
-- `docs/lisp-design.md`: the design of XO-Lisp, a Lisp that compiles to XO-CHIP
-  programs through the assembler. Not built yet.
-- `roms/`: programs to run, which other people wrote, with their own licenses.
-  See `roms/README.md`. Everything else is under the MIT license, in
-  `LICENSE`, but the page's editor in `web/vendor/`, which has its own.
+### Ownership
+
+A value on the heap is freed when its owner goes out of scope. Passing a
+value to a function lends it. Giving it away is written `(move x)`.
+
+This is from [Swarm](examples/swarm.lisp). Each bug is a structure, kept in
+a list:
+
+```lisp
+(defstruct bug
+  (x 0 :type (unsigned-byte 8))
+  (y 0 :type (unsigned-byte 8)))
+
+(defun hatch ()
+  "A new bug, somewhere on an edge of the field."
+  (let ((bug (if (= 0 (random 2))
+                 (make-bug :x (random 92) :y (if (= 0 (random 2)) 0 59))
+                 (make-bug :x (if (= 0 (random 2)) 0 91) :y (random 60)))))
+    (draw-bug bug)
+    (push (move bug) *bugs*)))
+
+(defun step-bug (bug)
+  "Move BUG one pixel nearer the ship."
+  (declare (mutable bug))
+  (draw-bug bug)
+  (cond ((< (bug-x bug) *x*) (incf (bug-x bug)))
+        ((> (bug-x bug) *x*) (decf (bug-x bug))))
+  ...)
+```
+
+`hatch` makes a bug, lends it to `draw-bug`, then moves it into the list,
+which owns it from then on. `step-bug` borrows a bug and declares that it
+will change it. When a shot hits a bug, the code pops it off the list and
+doesn't put it back, and it is freed there.
+
+Using a value after moving it is a compile error:
+
+```lisp
+(defun hatch ()
+  (let ((bug (make-bug :x (random 64) :y 0)))
+    (push (move bug) *bugs*)
+    (bug-x bug)))
+```
+
+```
+BUG was moved, and holds nothing now. It was given up at (MOVE BUG).
+Use it before that, or put something new in it.
+```
+
+### In your own editor
+
+The compiler is an ordinary Common Lisp system:
+
+```lisp
+(asdf:load-system "chip8/lisp")
+(xo-lisp:compile-program '((defun main () (+ 1 2))))   ; the ROM's bytes
+(xo-lisp:compile-rom "examples/snake.lisp")            ; writes snake.ch8
+(xo-lisp:check-text "(defun main () (+ 1 2))")         ; problems, with lines and columns
+```
+
+With that system loaded, compiling an XO-Lisp file or a single definition
+in Emacs checks the program, and errors are reported at the form that is
+wrong. Loading the file writes the ROM.
+
+[docs/lisp-design.md](docs/lisp-design.md) is the full design, and ends
+with what is built and what isn't. [docs/roadmap.md](docs/roadmap.md) is
+what comes next.
+
+## Assembler
+
+`chip8:assemble` makes a ROM from a program written as a list:
+
+```lisp
+(chip8/desktop:run
+ (chip8:assemble
+  '((ld v0 10)              ; x
+    (ld v1 12)              ; y
+    (ld i ball)             ; a label can be used before it is defined
+    (ld v2 6)
+    (drw v0 v1 4)           ; show the ball
+    wait                    ; a symbol by itself is a label
+    (sknp v2)               ; skip the next unless key 6 is down
+    (jp move)
+    (jp wait)
+    move
+    (drw v0 v1 4)           ; erase it
+    (add v0 1)
+    (drw v0 v1 4)           ; draw it one to the right
+    (jp wait)
+    ball
+    (bytes #b01100000 #b11110000 #b11110000 #b01100000))))
+```
+
+Instructions are written as the debugger shows them, without the commas:
+`LD V0, #0A` is `(ld v0 10)` and `DRW V0, V1, 4` is `(drw v0 v1 4)`.
+`(bytes ...)` puts bytes in as they are, for sprites and sounds. XO-CHIP's
+four-byte load is `(ld i (long address))`.
+
+Pass `:platform` for a SUPER-CHIP or XO-CHIP program. An instruction the
+platform lacks is refused, and errors name the form that is wrong.
+`chip8:instruction-form` goes the other way, from an instruction's number
+to its form.
+
+The assembler, the interpreter and the disassembler all read one table of
+instructions, `define-instructions` in `src/machine.lisp`. Since a program
+is a list, Lisp is its macro language.
 
 ## What it emulates
 
-Three machines, chosen when a program is started:
+Three machines, chosen when a program starts:
 
-- `chip-8`: the original of the COSMAC VIP, including the behaviour that
+- `chip-8`: the original, as on the COSMAC VIP, including behaviour that
   later interpreters changed.
 - `super-chip`: adds the 128 by 64 screen, scrolling, 16 by 16 sprites, a
-  big font and saved flags. It behaves as modern SUPER-CHIP interpreters do,
-  not as the HP 48 calculators did.
-- `xo-chip`: adds 64 KB of memory, a second drawing plane, which makes four
-  colors, scrolling up, and saving ranges of registers.
+  big font and saved flags. It behaves as modern SUPER-CHIP interpreters
+  do, not as the HP 48 calculators did.
+- `xo-chip`: adds 64 KB of memory, a second drawing plane for four colors,
+  scrolling up, saving ranges of registers, and sound patterns with pitch.
 
-A program doesn't say which machine it was written for. If one uses an
-instruction that only a later machine has, the emulator stops, says which
-machine the program needs, and offers a button that switches to it and starts
-the program again. A program too big for anything but XO-CHIP is run as
-XO-CHIP. Neither can tell a program that uses nothing new but expects a later
-machine's behaviour, so the choice is still yours to make.
+A ROM doesn't say which machine it was written for. If a program uses an
+instruction that only a later machine has, the emulator stops, names the
+machine it needs, and offers to switch and restart. A program too big for
+anything but XO-CHIP runs as XO-CHIP. Neither check catches a program that
+uses nothing new but expects a later machine's behaviour, so sometimes you
+have to choose.
 
-Which instructions each has, and how the shared ones differ, is in
-`src/machine.lisp`: see `*platforms*` and the `:on` entries of the table.
+`*platforms*` and the `:on` entries of the instruction table in
+`src/machine.lisp` say which instructions each machine has and how the
+shared ones differ.
 
-`roms/xo-chip/` has 22 games and demos written for XO-CHIP, from the CHIP-8
-Community Archive. The page lists them and runs each at the speed, and with
-the quirks, that it was written for. On a desktop, give `xo-chip` as the
-machine; three of them (Skyward, Super NeatBoy and Super Octo Track XO) want
-a quirk changed, which `programs.json` there says and `chip8:set-quirk` does.
+### The XO-CHIP programs
 
-Each has four colors of its own for its screen, which `programs.json` says
-too: for a pixel that is dark, lit in the first plane, lit in the second, and
-lit in both. The page draws the program in them, and the pictures on the
-first page are in them. On a desktop, give them as `:colors`, a list of four
-like `"#c7f0d8"`. A program that isn't in the list is drawn in the
-emulator's green.
+[roms/xo-chip/](roms/xo-chip/) has 22 games and demos from the
+[CHIP-8 Community Archive](https://github.com/JohnEarnest/chip8Archive).
+`programs.json` there lists each one's speed, quirks and four screen colors,
+and the browser gallery uses all three.
 
-XO-CHIP programs can set a sound pattern and pitch, and are heard with them:
-the pattern's 128 bits go round at 4000 a second, faster or slower by the
-pitch. A program that sets none beeps. A new pattern is played from its
-first bit, where Octo carries on from the bit it had reached, so a tune made
-by changing the pattern can sound a little different here.
+On the desktop, give `xo-chip` as the machine. Three programs (Skyward,
+Super NeatBoy and Super Octo Track XO) need a quirk changed with
+`chip8:set-quirk`. Colors go in `:colors`, a list of four like `"#c7f0d8"`:
+dark, first plane, second plane, both.
+
+One difference from Octo: a new sound pattern plays from its first bit
+here, where Octo carries on from the bit it had reached. A tune made by
+changing the pattern can sound slightly different.
+
+## Build the web pages
+
+    ./build-web.sh
+
+This builds into `build/web/`. It needs
+[Clysm](https://github.com/cxxxr/clysm), which compiles Common Lisp to
+WebAssembly, cloned as `../clysm` or at the path in `CLYSM`.
+
+There are three pages, in `web/`:
+
+- `index.html`: the gallery.
+- `play.html`: the emulator, with buttons for the keypad, the debugger, the
+  machine and the speed. Games start with only the game; test ROMs and your
+  own files start with the debugger.
+- `edit.html`: the editor and the emulator side by side. It checks the
+  program as you type and underlines what is wrong. One button compiles and
+  runs, another downloads the ROM. Your program is saved in the browser.
+
+The editor is [CodeMirror](https://codemirror.net/5/), in
+`web/vendor/codemirror/`. `web/xo-lisp-mode.js` adds Lisp indentation.
+
+`sbcl --script tools/shots.lisp` remakes the gallery's pictures in
+`web/shots/` by running each program for ten seconds with no window.
+
+`tools/check-clysm.sh` checks that the compiler built by Clysm makes the
+same ROMs as it does in SBCL.
+
+## Test
+
+```lisp
+(load "setup.lisp")
+(asdf:test-system "chip8")
+```
+
+This runs the test ROMs without a window and compares the screen with the
+pictures in `tests/expected/`, then runs the compiler's tests. After a
+change that is meant to alter a picture, call `(chip8/tests:record)` and
+look at the difference.
+
+## Layout
+
+- `src/machine.lisp`: the machine. No dependencies.
+- `src/assembler.lisp`: the assembler.
+- `src/lisp/`: the XO-Lisp compiler.
+- `src/game.lisp`: the emulator's screen, debugger and keypad, on lumen.
+- `src/desktop.lisp`, `src/web.lisp`: the two ways to start it.
+- `examples/`: Snake and Swarm, in XO-Lisp.
+- `roms/`: programs other people wrote, under their own licenses.
+- `web/`: the browser pages.
+- `docs/`: the XO-Lisp design and roadmap.
+
+## License
+
+MIT, in [LICENSE](LICENSE), except:
+
+- `roms/`: the test ROMs are GPL 3 and the XO-CHIP programs are CC0. See
+  the READMEs there.
+- `web/vendor/codemirror/`: CodeMirror's own MIT license.
