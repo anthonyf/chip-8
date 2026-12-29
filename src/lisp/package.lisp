@@ -13,7 +13,7 @@
   (:nicknames #:xo)
   (:export #:compile-program #:compiled #:compiled-bytes #:compiled-assembly
            #:compiled-labels #:compiled-functions #:compiled-variables
-           #:compiled-result
+           #:compiled-result #:compiled-sources
            #:read-program #:compile-rom #:check-program
            #:defprogram #:build-rom #:unknown-function
            ;; a program as text, and what is wrong with it and where

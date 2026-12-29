@@ -245,3 +245,311 @@ more"
                  (= 1 (length problems))
                  (null (xo-lisp:problem-start-line (first problems))))
             (format nil "It has ~S." problems))))
+
+;;; --- Where the code was made from ---------------------------------------
+
+(defparameter *stepped*
+  "(defvar *x* 3)
+(defmacro twice (form) `(progn ,form ,form))
+(defun bump (n)
+  (setf *x* (+ *x* n)))
+(defun main ()
+  (twice (bump 2))
+  (dolist (each (list 1 2))
+    (bump each))
+  (when (> *x* 5)
+    (bump 1)))
+(main)
+"
+  "A program to step through: forms outside a function, a macro of its own
+and one of the language's, and a function that is called.")
+
+(defun step-words (text step)
+  "What is written in TEXT where STEP, one of what CHECK-TEXT gives third,
+says its code was made from: the first line of it, or NIL for code that
+is of nothing in the text."
+  (destructuring-bind (address line column end-line end-column) step
+    (declare (ignore address))
+    (and line
+         (let ((written (nth (1- line) (uiop:split-string text :separator '(#\Newline)))))
+           (subseq written column (if (= line end-line) end-column nil))))))
+
+(defun words-at (text steps address)
+  "What is written where the code at ADDRESS was made from."
+  (step-words text (find address steps :key #'first :test #'>= :from-end t)))
+
+(define-test "the code of a program is said to be of the forms it was made from"
+  (multiple-value-bind (problems compiled steps) (xo-lisp:check-text *stepped*)
+    (let ((words (mapcar (lambda (step) (step-words *stepped* step)) steps)))
+      (values (and (null problems) compiled
+                   ;; From where the program starts, in order, and no two
+                   ;; one after the other the same.
+                   (= chip8:+program-start+ (first (first steps)))
+                   (apply #'< (mapcar #'first steps))
+                   (loop for (a b) on words always (or (null b) (not (equal a b))))
+                   ;; What is outside a function is of its own form.
+                   (equal "(defvar *x* 3)" (first words))
+                   (equal "(main)" (second words))
+                   ;; What a macro made is of the form it made it of, and
+                   ;; what was written in that form is of itself.
+                   (member "(bump 2)" words :test #'equal)
+                   (member "(dolist (each (list 1 2))" words :test #'equal)
+                   (member "(bump each)" words :test #'equal)
+                   (member "(+ *x* n)" words :test #'equal)
+                   ;; The routines that come after the functions are of
+                   ;; nothing that was written.
+                   (null (first (last words))))
+              (format nil "They are ~S." words)))))
+
+(define-test "a program that is stepped through goes by the forms in the order they are done"
+  (multiple-value-bind (problems compiled steps) (xo-lisp:check-text *stepped*)
+    (declare (ignore problems))
+    (let ((machine (chip8:make-machine :platform :xo-chip))
+          (seen '()))
+      (chip8:load-rom machine (xo-lisp:compiled-bytes compiled))
+      (loop repeat 20000 until (chip8:machine-fault machine)
+            do (let ((words (words-at *stepped* steps (chip8:machine-pc machine))))
+                 (when (and words (not (equal words (first seen))))
+                   (push words seen)))
+               (chip8:step-machine machine))
+      (setf seen (nreverse seen))
+      (values (and (equal '("(defvar *x* 3)" "(main)" "(bump 2)" "(+ *x* n)")
+                          (subseq seen 0 (min 4 (length seen))))
+                   ;; BUMP is gone into five times.
+                   (= 5 (count "(+ *x* n)" seen :test #'equal))
+                   (= 2 (count "(bump each)" seen :test #'equal))
+                   (member "(bump 1)" seen :test #'equal))
+              (format nil "It went by ~S." seen)))))
+
+(define-test "text with problems has no steps, and a function put in place is of the form that calls it"
+  (multiple-value-bind (problems compiled steps)
+      (xo-lisp:check-text "(defvar *xs* (list 1 2 3))
+(defvar *n* (length *xs*))
+(setf *n* (+ *n* 1))
+")
+    (multiple-value-bind (bad none no-steps) (xo-lisp:check-text "(frob)")
+      (values (and (null problems) compiled
+                   ;; LENGTH is a function of the language's, put in place
+                   ;; where it is called: its code is of that call.
+                   (member '(2 12 2 25) steps :key #'rest :test #'equal)
+                   bad (null none) (null no-steps))
+              (format nil "They are ~S and ~S." steps no-steps)))))
+
+(defun steps-of (text)
+  "What is written where each part of the code of the program in TEXT was
+made from, in the order of the addresses: its first line, or NIL."
+  (multiple-value-bind (problems compiled steps) (xo-lisp:check-text text)
+    (declare (ignore compiled))
+    (if problems
+        (list :problems (mapcar #'xo-lisp:problem-message problems))
+        (mapcar (lambda (step) (step-words text step)) steps))))
+
+(define-test "what is written in ASM is of the form that it is, at the start of a program too"
+  (let ((words (steps-of "(high-resolution)
+(defvar *a* 1)
+(defun main ()
+  (setf *a* 2)
+  (clear-screen)
+  (asm (ld v0 6) (ld v1 7))
+  (wait 2)
+  (setf *a* 3))
+(main)")))
+    (values (equal words '("(high-resolution)" "(defvar *a* 1)" "(main)" nil
+                           "(setf *a* 2)" "(clear-screen)"
+                           "(asm (ld v0 6) (ld v1 7))" "(wait 2)" "(setf *a* 3)"
+                           ;; WAIT itself, which is a function of the
+                           ;; language's, and the routines.
+                           nil))
+            (format nil "They are ~S." words))))
+
+(define-test "what the compiler puts round a form, to keep a value or free one, is of that form"
+  (let ((words (steps-of "(defvar *l* nil)
+(defun start ()
+  (setq *l* nil)
+  (dotimes (i 2)
+    (push i *l*)))
+(defun count-up (n acc) (if (= n 0) acc (count-up (- n 1) (+ acc 1))))
+(start)
+(count-up 3 0)")))
+    (values (and (not (member "(defun start ()" words :test #'equal))
+                 (equal '("(= n 0)" "(if (= n 0) acc (count-up (- n 1) (+ acc 1)))"
+                          "(- n 1)" "(count-up (- n 1) (+ acc 1))" "(+ acc 1)"
+                          "(count-up (- n 1) (+ acc 1))")
+                        (subseq words (position "(= n 0)" words :test #'equal)
+                                (1- (length words)))))
+            (format nil "They are ~S." words))))
+
+(define-test "what a macro quotes is of the call, and what calls a function kept as a value is of nothing"
+  (let ((words (steps-of "(defvar *a* 1)
+(defmacro nine () '(setf *a* 9))
+(defun twice (n) (+ n n))
+(defun other ()
+  (let ((f #'twice))
+    (declare (type (function ((unsigned-byte 8)) (unsigned-byte 8)) f))
+    (setf *a* (funcall f 2))))
+(defun main ()
+  (nine)
+  (other))
+(main)")))
+    (values (and (member "(nine)" words :test #'equal)
+                 (notany (lambda (each) (and each (search "'(setf" each))) words)
+                 (not (member "(setf *a* 9)" words :test #'equal))
+                 ;; The whole of OTHER is not shown for what its FUNCALL
+                 ;; goes through.
+                 (not (member "(defun other ()" words :test #'equal)))
+            (format nil "They are ~S." words))))
+
+(define-test "what is freed at the end of a LET is of the LET, and what a function ends with is not of a form before"
+  (let ((words (steps-of "(defvar *a* 0)
+(defun main ()
+  (let ((l (list 1 2)))
+    (setf *a* (first l))
+    (setf *a* 7)
+    (setf *a* 8))
+  (setf *a* 9))
+(main)")))
+    (values (equal '("(setf *a* 8)" "(let ((l (list 1 2)))" "(setf *a* 9)"
+                     "(defun main ()")
+                   (subseq words (position "(setf *a* 8)" words :test #'equal)
+                           (1- (length words))))
+            (format nil "They are ~S." words))))
+
+(define-test "what a macro quotes is of the call when its DEFMACRO is inside another form"
+  (let ((words (steps-of "(defvar *a* 1)
+(progn (defmacro nine () '(setf *a* 9)))
+(defun main () (nine))
+(main)")))
+    (values (and (member "(nine)" words :test #'equal)
+                 (not (member "(setf *a* 9)" words :test #'equal)))
+            (format nil "They are ~S." words))))
+
+(define-test "the labels that say where a form's code begins are not among the program's"
+  (let* ((compiled (nth-value 1 (xo-lisp:check-text *stepped*)))
+         (noted (lambda (thing)
+                  (and (symbolp thing)
+                       (eql 0 (search "%AT-" (symbol-name thing)))))))
+    (values (and (xo-lisp:compiled-sources compiled)
+                 (notany noted (xo-lisp:compiled-assembly compiled))
+                 (notany noted (mapcar #'car (xo-lisp:compiled-labels compiled))))
+            "One of them is.")))
+
+(define-test "what is freed at the end of a LET of one form is of the LET too"
+  (let ((words (steps-of "(defvar *a* 0)
+(defun f (n)
+  (let ((q (list n 8)))
+    (setf *a* (first q)))
+  (setf *a* 3))
+(f 1)")))
+    (values (equal '("(setf *a* (first q))" "(let ((q (list n 8)))" "(setf *a* 3)")
+                   (let ((from (position "(setf *a* (first q))" words
+                                         :test #'equal :from-end t)))
+                     (and from (subseq words from (min (length words) (+ from 3))))))
+            (format nil "They are ~S." words))))
+
+(define-test "a function of the program's that is put in place is shown as its own body"
+  (let ((words (steps-of "(defvar *a* 2)
+(declaim (inline sq))
+(defun sq (n) (* n n))
+(defun main () (setf *a* (sq *a*)))
+(main)")))
+    (values (and (member "(* n n)" words :test #'equal)
+                 (member "(setf *a* (sq *a*))" words :test #'equal))
+            (format nil "They are ~S." words))))
+
+(define-test "the body of a LAMBDA that is kept is shown where it is written"
+  (let ((words (steps-of "(defvar *a* 0)
+(defun counter ()
+  (let ((n 0))
+    (lambda (k) (setq n (+ n k)) n)))
+(defun main ()
+  (let ((c (counter)))
+    (declare (type (function ((unsigned-byte 8)) (unsigned-byte 8)) c))
+    (setf *a* (funcall c 2))))
+(main)")))
+    (values (and (member "(+ n k)" words :test #'equal)
+                 (member "(setq n (+ n k))" words :test #'equal))
+            (format nil "They are ~S." words))))
+
+(define-test "the call of the function that is named to be called last is of that function"
+  (multiple-value-bind (problems compiled steps)
+      (xo-lisp:check-text "(defvar *a* 0)
+(defun main () (setf *a* 1))" :main "MAIN")
+    (declare (ignore compiled))
+    (values (and (null problems)
+                 (equal "(defun main () (setf *a* 1))"
+                        (step-words "(defvar *a* 0)
+(defun main () (setf *a* 1))" (second steps))))
+            (format nil "They are ~S, with ~S." steps problems))))
+
+(define-test "the first of a list, read as a number or NIL, is of its own form"
+  (let* ((text "(defvar *m* nil)
+(defun head (l) (first l))
+(defun main ()
+  (let ((l (list 1 2)))
+    (setf *m* (head l))))
+(main)")
+         (steps (nth-value 2 (xo-lisp:check-text text)))
+         (at (position "(first l)" steps
+                       :key (lambda (step) (step-words text step)) :test #'equal))
+         (read (and at (nth at steps)))
+         (after (and at (nth (1+ at) steps))))
+    ;; The whole of the read, and not the two instructions that find the
+    ;; list alone: what is left for the function is its return.
+    (values (and read after
+                 (equal "(defun head (l) (first l))" (step-words text after))
+                 (> (- (first after) (first read)) 4))
+            (format nil "They are ~S." steps))))
+
+(define-test "what is made for a call, held while it is done, and freed after it, is all of the call"
+  (let ((words (steps-of "(defvar *a* 0)
+(defstruct ship (x 0 :type (unsigned-byte 8)))
+(defun peek (s) (ship-x s))
+(defun main ()
+  (peek (make-ship :x 2))
+  (list 1 2)
+  (setf *a* 1))
+(main)")))
+    (values (equal '("(make-ship :x 2)" "(peek (make-ship :x 2))" "(list 1 2)"
+                     "(setf *a* 1)")
+                   (let ((from (position "(make-ship :x 2)" words :test #'equal)))
+                     (and from (subseq words from (min (length words) (+ from 4))))))
+            (format nil "They are ~S." words))))
+
+(define-test "a label written in ASM with the name of one that says where a form begins is the program's own"
+  (multiple-value-bind (problems compiled)
+      (xo-lisp:check-text "(defvar *a* 0)
+(defun main ()
+  (setf *a* 1)
+  (asm (jp %at-0) (ld v0 1) %at-0 (ld v0 2))
+  (setf *a* 2))
+(main)")
+    (values (and (null problems)
+                 (notany (lambda (thing)
+                           (and (symbolp thing)
+                                (eql 0 (search "%AT-" (symbol-name thing)))))
+                         (xo-lisp:compiled-assembly compiled)))
+            (format nil "The problems are ~S."
+                    (mapcar #'xo-lisp:problem-message problems)))))
+
+(define-test "a form given to a macro that makes a function is shown where it is written"
+  (let ((words (steps-of "(defvar *a* 0)
+(defmacro def (name &body body) `(defun ,name () ,@body))
+(def main (setf *a* 4))
+(main)")))
+    (values (and (member "(setf *a* 4)" words :test #'equal) t)
+            (format nil "They are ~S." words))))
+
+(define-test "what is held for a call that one of its arguments may leave is of the call too"
+  (let ((words (steps-of "(defvar *a* 0)
+(defun two (xs n) (+ (car xs) n))
+(defun g (k)
+  (two (list 1 2) (if (= k 1) (return-from g 0) 2))
+  (setf *a* 7))
+(g 1)
+(g 2)")))
+    (values (let ((from (position "(list 1 2)" words :test #'equal))
+                  (to (position "(setf *a* 7)" words :test #'equal)))
+              (and from to
+                   (not (member "(defun g (k)" (subseq words from to)
+                                :test #'equal))))
+            (format nil "They are ~S." words))))

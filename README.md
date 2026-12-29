@@ -211,7 +211,8 @@ The compiler is an ordinary Common Lisp system:
 (asdf:load-system "chip8/lisp")
 (xo-lisp:compile-program '((defun main () (+ 1 2)) (main)))   ; the ROM, compiled
 (xo-lisp:compile-rom "examples/snake.lisp")            ; writes snake.ch8
-(xo-lisp:check-text "(defun main () (+ 1 2)) (main)")  ; problems, with lines and columns
+(xo-lisp:check-text "(defun main () (+ 1 2)) (main)")  ; problems, with lines and columns,
+                                                       ; and where the code was made from
 ```
 
 With that system loaded, compiling an XO-Lisp file or a single definition
@@ -317,6 +318,9 @@ There are three pages, in `web/`:
 - `edit.html`: the editor and the emulator side by side. It checks the
   program as you type and underlines what is wrong. One button compiles and
   runs, another downloads the ROM. Your program is saved in the browser.
+  With the debugger shown and the program paused, the form that the
+  machine is at is marked in the text, and "Next form" runs to the next
+  one.
 
 The editor is [CodeMirror](https://codemirror.net/5/), in
 `web/vendor/codemirror/`. `web/xo-lisp-mode.js` adds Lisp indentation.

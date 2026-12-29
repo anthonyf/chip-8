@@ -50,6 +50,8 @@
   .problem { text-decoration: underline wavy #ff6b6b; text-decoration-skip-ink: none; background: #ff6b6b22; }
   .problems-gutter { width: 12px; }
   .problem-mark { width: 8px; height: 8px; margin: 6px 0 0 2px; border-radius: 50%; background: #ff6b6b; }
+  /* The form that the program is at, while it is stepped through. */
+  .stepping { background: #f2d06b33; outline: 1px solid #f2d06b88; }
   /* All of it, each a button that goes to the place. */
   #problems { margin: 0; padding: 0; list-style: none; max-height: 30%; overflow-y: auto; border-top: 1px solid #fff2; }
   #problems:empty { display: none; }
@@ -77,6 +79,8 @@
     <div class="bar">
       <button id="keypad" type="button" aria-pressed="false">Keypad</button>
       <button id="debugger" type="button" aria-pressed="false">Debug</button>
+      <button id="next-form" type="button" hidden disabled
+              title="Pause, and run until the program is at another form of the text. For the program that was run, until its text is changed.">Next form</button>
       <span style="flex: 1"></span>
       <a href="./">Gallery</a>
     </div>
@@ -139,6 +143,7 @@
   const run = document.getElementById('run');
   const download = document.getElementById('download');
   const canvas = document.getElementById('lumen');
+  const nextForm = document.getElementById('next-form');
   let output = '';     // what Lisp printed, which holds the reason if it stops
   let rom = null;      // the bytes of the last program that was run
   let romName = 'program';
@@ -277,10 +282,88 @@
   // wrong is marked; only the button runs it.
   function check() {
     const began = performance.now();
-    const [found, bytes] = globalThis.xoLispCheck(editor.getValue());
+    const [found, bytes, steps] = globalThis.xoLispCheck(editor.getValue());
     const problems = found ?? [];
     showProblems(problems);
-    return { problems, bytes, took: Math.max(1, Math.round(performance.now() - began)) };
+    return { problems, bytes, steps: steps ?? [], took: Math.max(1, Math.round(performance.now() - began)) };
+  }
+
+  // Where the program that is running is, in the text it was made from:
+  // while it is paused and the debugger is shown, the form whose code the
+  // machine is at is marked. Each of ranSteps is [address, line, column,
+  // endLine, endColumn], in the order of the addresses: the code from one
+  // address to the next was made from the form there, and the lines are
+  // null for code that is of nothing in the text. The text is no longer
+  // what is running once it is changed, and nothing is marked then.
+  let ranSteps = [];
+  let changedSinceRun = true;
+  let stepMark = null;
+  let stepShown = -1;
+  function stepAt(pc) {
+    // The last that begins at or before it.
+    let low = -1;
+    let high = ranSteps.length;
+    while (low + 1 < high) {
+      const middle = (low + high) >> 1;
+      if (ranSteps[middle][0] <= pc) low = middle; else high = middle;
+    }
+    return low;
+  }
+  function stepPlaced(index) {
+    return index >= 0 && ranSteps[index][1] !== null && ranSteps[index][1] !== undefined;
+  }
+  function showStep(index) {
+    if (index === stepShown) return;
+    stepShown = index;
+    if (stepMark) stepMark.clear();
+    stepMark = null;
+    if (!stepPlaced(index)) return;
+    const [, line, column, endLine, endColumn] = ranSteps[index];
+    const from = position(line, column);
+    const to = position(endLine, endColumn);
+    stepMark = editor.markText(from, to, { className: 'stepping' });
+    editor.scrollIntoView({ from, to }, 60);
+  }
+  function forgetSteps() {
+    ranSteps = [];
+    changedSinceRun = true;
+    showStep(-1);
+  }
+  function followSteps() {
+    try {
+      const debugging = Boolean(globalThis.chip8Shown('debugger'));
+      nextForm.hidden = !debugging;
+      nextForm.disabled = changedSinceRun || !ranSteps.length;
+      const pc = debugging && !changedSinceRun && globalThis.chip8Paused() ? globalThis.chip8Pc() : null;
+      showStep(pc === null || pc === undefined ? -1 : stepAt(pc));
+    } finally {
+      // Whatever went wrong this time, it is asked again.
+      requestAnimationFrame(followSteps);
+    }
+  }
+  function sameForm(one, other) {
+    // Two parts of the code may be of one form: the top of a loop and
+    // where it goes round.
+    if (one === other) return true;
+    if (one < 0 || other < 0) return false;
+    return ranSteps[one].slice(1).every((each, index) => each === ranSteps[other][index + 1]);
+  }
+  // Run until the program is at another form of the text: through what is
+  // of no form, as the functions that come with the language are, and no
+  // further than a program that waits or goes round in one place gets.
+  function stepToNextForm() {
+    if (changedSinceRun || !ranSteps.length) return;
+    let pc = globalThis.chip8Pc();
+    if (pc === null || pc === undefined) return;
+    const began = stepAt(pc);
+    for (let count = 0; count < 20000; count++) {
+      globalThis.chip8Step();
+      const now = globalThis.chip8Pc();
+      if (now === pc) break;
+      pc = now;
+      const at = stepAt(pc);
+      if (stepPlaced(at) && !sameForm(at, began)) break;
+    }
   }
   let waiting = null;
   let showing = false;   // whether the text is being put there, not typed
@@ -314,6 +397,7 @@
     }
   };
   editor.on('change', () => {
+    changedSinceRun = true;
     // Only what was typed is kept: a program that is shown is not changed.
     if (!showing) keep(`xo-lisp.text.${current}`, editor.getValue());
     if (!ready) return;
@@ -328,7 +412,7 @@
 
   function compileAndRun() {
     clearTimeout(waiting);
-    const { problems, bytes, took } = check();
+    const { problems, bytes, steps, took } = check();
     if (!bytes) {
       status.textContent = count(problems);
       if (problems.length) goTo(problems[0]);
@@ -341,8 +425,13 @@
     // The platform comes after the load, as it starts the program again.
     if (!globalThis.chip8Load(rom, programs[current].name)) {
       status.textContent = 'It compiled, and the machine would not take it.';
+      forgetSteps();
       return;
     }
+    // What is marked from here on is of this program.
+    showStep(-1);
+    ranSteps = steps;
+    changedSinceRun = false;
     globalThis.chip8Platform('xo-chip');
     // The keys are the game's now.
     canvas.focus();
@@ -385,7 +474,13 @@
         }
       }, 150));
     }
+    nextForm.onclick = (event) => {
+      stepToNextForm();
+      // A click leaves the keys to the game.
+      if (event.detail) canvas.focus();
+    };
     ready = true;
+    requestAnimationFrame(followSteps);
     run.disabled = false;
     keep('xo-lisp.program', current);
     if (asked in programs) {
