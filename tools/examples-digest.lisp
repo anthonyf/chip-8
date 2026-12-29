@@ -70,7 +70,7 @@ foo
 it says, but for what the reader says, which is the Lisp's own words."
   (loop for text in *texts*
         for n from 0
-        do (multiple-value-bind (problems compiled) (xo-lisp:check-text text)
+        do (multiple-value-bind (problems compiled) (xo-lisp:check-text text :main "MAIN")
              (format t "digest text ~D ~:[no ROM~;a ROM~]~%" n compiled)
              (dolist (problem problems)
                (let ((message (xo-lisp:problem-message problem)))

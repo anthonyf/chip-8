@@ -421,6 +421,89 @@ variable into one first if it lives in memory:
   (asm (drw x y 5)))
 ```
 
+### Forms outside a function
+
+**Decided.** A program is what is written outside its functions. Any
+form can be written there, and not only a definition: `(setf *lives* 3)`,
+a call, a loop, a `let`. The forms are done in the order they are
+written, each global variable being given what it begins as where its
+`defvar` is, and the program ends when the last of them is done. That is
+what Common Lisp does with the forms of a file it loads.
+
+**Decided.** No function is called that the program does not call.
+`main` is a function like any other, and a program that begins in it
+says so, with `(main)` as its last form. A program of definitions alone
+would do nothing, and is refused, with that said.
+
+```lisp
+(defvar *lives* 3)
+(defvar *bugs* (list 1 2 3))
+(setf *lives* (+ *lives* (length *bugs*)))
+(push 4 *bugs*)
+
+(defun main () (loop (play)))
+
+(main)
+```
+
+- **Whoever compiles a program can name a function to be called last**,
+  as `(compile-program forms :main "MAIN")`: it is as if the call were
+  written at the end, and what the function gives back is left in V0,
+  or V0 and V1, where the tests read it. A file that Lisp itself
+  compiles, between `defprogram` and `build-rom`, is compiled so: there
+  a call written outside a function would be Lisp's to do, so
+  `build-rom` is what calls `main`, or the function it is given the name
+  of. Read as text, `(build-rom "name.ch8")` is that call where it is
+  written, so that one file is the same program both ways.
+- **They are checked as the body of a function is.** The forms are put
+  together, with what the global variables begin as, in the function the
+  program starts in. Its types are worked out with the rest of the
+  program's, and what is owned and borrowed in it is checked as in any
+  function: a list that a form gives a global variable frees the one the
+  variable held, part of one global can't be kept in another, and a
+  global that a form moves has to be filled again before anything after
+  it reads it, in a function it calls included.
+- **They are done in the order they are written**, so nothing can be
+  used before the form that defines it. A form, or what a global
+  variable begins as, is refused if it reads or sets a global variable
+  whose `defvar` is further on: the variable has no value yet, and in
+  Common Lisp a `setf` there would leave it with a value that the
+  `defvar` then keeps. So is one that calls a function whose `defun` is
+  further on, or keeps it with `#'`, uses a macro or a constant defined
+  further on, or makes or reads a structure whose `defstruct` is: none
+  is defined yet in Common Lisp. So is an `asm` that names such a
+  variable. A macro, a constant or a structure defined twice is the
+  second from where that is written, so a form between the two is
+  refused as well. What the functions that are called come to counts,
+  for all of these. The body of a `lambda` written in such a form is
+  held to the order as well, whenever it is called, for all but the
+  global variables it uses, which are looked at where it is called. A function may still call one written
+  after it, and use a variable written after it, so long as nothing
+  written outside a function calls it before then. In a file that Lisp compiles, the
+  order is looked at when the ROM is made, and not as each definition
+  is compiled, since one compiled again alone is not known to be where
+  it was.
+- **A variable has one `defvar`.** A second of the same name is refused:
+  in Common Lisp it does nothing to a variable that has a value, and a
+  `setf` says what is meant. A `defparameter` of a variable that is
+  defined already gives it its new value in its turn, as it does there,
+  and frees what the variable held. That is of a program read as text.
+  In a file that Lisp compiles, a definition written again is taken for
+  the same one compiled again, and takes the place of the first: a
+  second `defvar` or `defparameter` of a name there is the only one.
+- **A macro written outside a function is expanded first**, so one that
+  comes to a `progn` of definitions and other forms defines and does
+  each in its turn.
+- **In a file that Lisp itself compiles**, between `defprogram` and
+  `build-rom`, a form that defines nothing is no macro of the
+  compiler's: Lisp itself does it, and it is not in the ROM. `build-rom`
+  reads the file and warns if there are such forms, with how many and
+  the first of them, so that none is left out and nothing said. `xo-lisp:compile-rom`, `tools/xo-lisp.lisp` and the
+  editor in the browser read the text themselves, and take every form.
+- **What is no list is still refused there**: a word or a number alone
+  outside a function does nothing, and is most often what is left of a
+  bracket closed too soon. So is a macro there that comes to one.
+
 ## Types
 
 **Decided.** Types are static: the compiler knows the type of every value,
@@ -2317,9 +2400,10 @@ test is adding a line:
 - `chip8:assemble`, which the compiler produces forms for.
 - The emulator and its debugger, to run and step through what is compiled.
 - A first compiler, the system `chip8/lisp`, in `src/lisp/`.
-  `(xo-lisp:compile-program forms)` takes a list of definitions and gives
+  `(xo-lisp:compile-program forms)` takes the forms of a program and gives
   the bytes of a ROM; `tools/xo-lisp.lisp` does it for a file. The program
-  begins in `main`, and ends when `main` returns.
+  does what is written outside its functions, in order, and ends when
+  the last of that is done.
 - Its tests, in `tests/lisp/`, which are tables: programs that are
   run with no window and must leave a value, a heap of a given size or a
   screen, and programs that must be refused with a given condition.
@@ -2338,6 +2422,9 @@ test is adding a line:
 
 - The ten core forms and the macros on them, `&optional` and `&key`, inline
   functions, `defmacro`, `defconstant`, `defvar`.
+- Any form outside a function, done in the order written, and no
+  function called but those the program calls: see "Forms outside a
+  function".
 - The four integers, worked out and checked; arithmetic that stops the
   program past its type, and wraps where it is asked to;
   multiplication, division of numbers without a sign, shifts by a constant.
@@ -2483,6 +2570,14 @@ place:
   is a list made there: it is made once, as Common Lisp makes it, and one
   list can't be kept by the setter and still read. Bind the list to a
   variable first.
+- A form outside a function, or what a global variable begins as, that
+  calls a function which reads or sets a global variable defined further
+  on, or calls a function defined further on, on a path it does not take
+  that time. What a function comes to is worked out for the whole of it,
+  and a call through a value counts as a call of every function kept of
+  that type, wherever it is kept. The body of a `lambda` written in such
+  a form is held to the order, for all but the global variables it uses,
+  though it is only called further on.
 - A value for a parameter that is left out, that uses a parameter before
   it: `(defun more (a &optional (b (+ a 1))) …)`. The value is worked out
   where the call is, and sees nothing of the caller. It used to see the

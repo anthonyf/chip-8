@@ -6,7 +6,7 @@
 (defun problems-of (text)
   "What CHECK-TEXT finds wrong with TEXT, each as (start-line start-column
 end-line end-column message), and whether a ROM came of it."
-  (multiple-value-bind (problems compiled) (xo-lisp:check-text text)
+  (multiple-value-bind (problems compiled) (xo-lisp:check-text text :main "MAIN")
     (values (loop for problem in problems
                   collect (list (xo-lisp:problem-start-line problem)
                                 (xo-lisp:problem-start-column problem)
@@ -117,11 +117,11 @@ foo
   ("a name written twice, after a name between bars that holds a bar, is not shown at the first"
    "(defun main () (list nope '|a\\|b| nope))"
    (1 0 1 40 "There is no variable NOPE"))
-  ("what a global begins with is not shown at another form of its name"
+  ("what a global begins with is shown where it is, and not at another form of its name"
    "(progn (defvar *a* nope))
 (defun *a* () 1)
 (defun main () *a*)"
-   (nil "There is no variable NOPE"))
+   (1 19 1 23 "There is no variable NOPE"))
   ("a word that ends in an escaped backslash is shown without the blank after it"
    "foo\\\\ 
 (defun main () 1)"
@@ -130,10 +130,55 @@ foo
    "foo\\  
 (defun main () 1)"
    (1 0 1 5 "This is not a definition"))
-  ("a quoted form outside a definition is shown where it is"
+  ("what is refused of a form outside a function is shown where the form is"
    "(defun main () 1)
   '(a b)"
-   (2 2 2 8 "Only definitions"))
+   (2 2 2 8 "B can't be in a quoted list"))
+  ("a name that is not there, in a form outside a function, is shown where it is"
+   "(defvar *a* 1)
+(setf *a* nope)
+(defun main () *a*)"
+   (2 10 2 14 "There is no variable NOPE"))
+  ("what borrows for too long, in a form outside a function, is shown at that form"
+   "(defvar *xs* (list 1 2 3))
+(defvar *ys* nil)
+(setf *ys* (cdr *xs*))
+(defun main () 1)"
+   (3 11 3 21 "This is borrowed from *XS*"))
+  ("a form outside a function that is refused, in a program with nothing else"
+   "(foo)"
+   (1 0 1 5 "There is no function FOO")
+   (nil "There is no function MAIN"))
+  ("what a global begins as is refused, in a program with nothing else"
+   "(defvar *a* zz)"
+   (1 12 1 14 "There is no variable ZZ")
+   (nil "There is no function MAIN"))
+  ("a form outside a function is checked though there is no MAIN yet"
+   "(defvar *a* 1)
+(setf *a* nope)"
+   (2 10 2 14 "There is no variable NOPE")
+   (nil "There is no function MAIN"))
+  ("what is found of a form outside a function when code is made is shown at the form"
+   "(defvar *n* 0)
+(defvar *k* 1)
+(setf *n* (ash 1 *k*))
+(defun main () *n*)"
+   (3 17 3 20 "ASH shifts by a number that is known"))
+  ("a global moved outside a function, that MAIN reads, is shown at MAIN"
+   "(defvar *xs* (list 1 2))
+(defvar *ys* nil)
+(setf *ys* (move *xs*))
+(defun main () (car *xs*))"
+   (4 0 4 26 "*XS* holds nothing where MAIN is called"))
+  ("a list that begins with no name, outside a function, is shown where it is"
+   "(1 2)
+(defun main () 1)"
+   (1 0 1 5 "This is not a definition, nor a form"))
+  ("a global used before it is defined is shown where it is used"
+   "(setf *a* 2)
+(defvar *a* 1)
+(defun main () *a*)"
+   (1 0 1 12 "*A* has no value yet"))
   ("a name is not looked for in a comment"
    "(defun main () ; nope is not there
   #| nor is nope |#

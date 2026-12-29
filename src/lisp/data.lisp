@@ -146,13 +146,15 @@ own, nor the keywords, nor none at all."
   "The field of the structure STRUCT-NAME that is called FIELD-NAME."
   (let ((info (or (gethash struct-name (program-structs *program*))
                   (refuse 'unknown-name form "There is no structure ~A." struct-name))))
+    (check-written-yet info struct-name form)
     (or (assoc field-name (struct-info-fields info))
         (refuse 'unknown-name form "~A has no field ~A." struct-name field-name))))
 
 (define-special "%MAKE-STRUCT" (form context)
   (with-parts (name &rest values) ((rest form) form)
     (let* ((info (gethash name (program-structs *program*)))
-           (nodes (loop for value in values
+           (nodes (loop initially (check-written-yet info name form)
+                        for value in values
                         for (nil type) in (struct-info-fields info)
                         collect (let ((node (convert value :any)))
                                   (flow node type (maybe-type-p type)

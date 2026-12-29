@@ -934,7 +934,7 @@ of structures, stops the program for NIL where a structure is wanted."
    xo-lisp:type-mismatch))
 
 (define-test "a mistake in what an INCF calls brings no refusal of the INCF"
-  (let ((refusals (xo-lisp:check-program
+  (let ((refusals (check-main
                    '((defvar *xs* (list 1 2 3))
                      (declaim (inline (setf rd)))
                      (defun rd (xs) (car xs))

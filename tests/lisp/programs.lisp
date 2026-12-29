@@ -271,7 +271,7 @@ it failed."
 
 (define-checks "every mistake in one go, and the editor"
    (check "the mistakes of two definitions are both found"
-     (let ((refusals (xo-lisp:check-program
+     (let ((refusals (check-main
                       '((defun good () 1)
                         (defun one () (+ x 1))
                         (defun two () (let ((xs (list 1))) (cdr xs)))
@@ -283,7 +283,7 @@ it failed."
             (eq 'two (xo-lisp:refusal-definition (second refusals))))))
    (check "a program with no mistakes is compiled by the same"
      (multiple-value-bind (refusals compiled)
-         (xo-lisp:check-program '((defun main () 1)))
+         (check-main '((defun main () 1)))
        (when compiled
          (note-bytes "what check-program compiles" (xo-lisp:compiled-bytes compiled)))
        (and (null refusals) (plusp (length (xo-lisp:compiled-bytes compiled))))))
@@ -336,4 +336,110 @@ it failed."
              (loop repeat 10000 until (chip8:machine-fault machine)
                    do (chip8:step-machine machine))
              (= 42 (aref (chip8:machine-v machine) 0))))
+         (xo-lisp::start-program))
+       ;; A form that defines nothing is no macro of the compiler's: the
+       ;; Lisp that compiles the file does it, and it is not in the ROM.
+       ;; That is said where the ROM is made.
+       (let ((file (text-file directory "xo-lisp-test-forms.lisp"
+                              "(in-package #:xo-lisp-user)"
+                              "(defprogram forms)"
+                              "(defvar *total* 40)"
+                              "(setf *total* 3)"
+                              "(progn (defun helper () 2))"
+                              "(defun main () *total*)"
+                              "(build-rom \"xo-lisp-test-forms.ch8\")")))
+         (multiple-value-bind (said failed) (compile-quietly file)
+           (declare (ignore failed))
+           (check "a form outside a function, in a file that Lisp compiles, is said to be left out"
+             (and (search "1 form of this file" said)
+                  (search "not in the ROM" said)
+                  (search "(SETF *TOTAL* 3)" said))))
+         (check "a definition compiled again alone is not held to where it was written"
+           (progn
+             (xo-lisp::start-program)
+             (dolist (form '((xo-lisp-user::defvar *x* 1)
+                             (xo-lisp-user::defun main () *x*)
+                             (xo-lisp-user::defvar *speed* 3)
+                             (xo-lisp-user::defvar *x* (* 2 *speed*))))
+               (xo-lisp::note-definition form))
+             (and (null (xo-lisp::check-editing :partial t))
+                  (typep (first (xo-lisp::check-editing)) 'xo-lisp:unknown-name))))
          (xo-lisp::start-program)))))
+
+;;; --- A program is what is written outside its functions -------------------
+;;;
+;;; Nothing is called that the program does not call: MAIN is a function
+;;; like any other, and a program that wants it done writes the call.
+
+(defun global-after (forms name)
+  "What the global variable called NAME holds, a byte, once the program
+of FORMS has ended. Nothing is named for it to call last."
+  (multiple-value-bind (value machine compiled) (run-program forms :main nil)
+    (declare (ignore value))
+    (aref (chip8:machine-memory machine) (variable-address compiled name))))
+
+(define-test "a program does what it calls, and MAIN is called because it says so"
+  (eql 7 (global-after '((defvar *a* 1)
+                         (defun main () (setf *a* 7))
+                         (main))
+                       "*A*")))
+
+(define-test "a function called MAIN that the program does not call is not done"
+  (eql 2 (global-after '((defvar *a* 1)
+                         (defun main () (setf *a* 7))
+                         (setf *a* 2))
+                       "*A*")))
+
+(define-test "what is written after the call of MAIN is done after it"
+  (eql 8 (global-after '((defvar *a* 1)
+                         (defun main () (setf *a* 7))
+                         (main)
+                         (incf *a*))
+                       "*A*")))
+
+(define-test "a program may begin in a function of any name"
+  (eql 5 (global-after '((defvar *a* 1)
+                         (defun play () (setf *a* 5))
+                         (play))
+                       "*A*")))
+
+(define-test "a program of definitions alone is refused, and told to call MAIN"
+  (multiple-value-bind (ok said)
+      (refused '((defvar *a* 1) (defun main () *a*)) 'xo-lisp:malformed-form
+               :says "This program does nothing" :main nil)
+    (values (and ok
+                 (refused '((defun main () 1)) 'xo-lisp:malformed-form
+                          :says "(main) at the end" :main nil)
+                 ;; With no MAIN there is none to tell it to call.
+                 (not (refused '((defun play () 1)) 'xo-lisp:malformed-form
+                               :says "(main)" :main nil)))
+            said)))
+
+(define-test "a program that is not all written is not refused for doing nothing"
+  (null (xo-lisp:check-program '((defvar *a* 1) (defun main () *a*)) :partial t)))
+
+(define-test "BUILD-ROM, in a program read as text, is the call of MAIN where it is written"
+  (and (eql 7 (global-after '((defvar *a* 1)
+                              (defun main () (setf *a* 7))
+                              (xo-lisp:build-rom "a.ch8"))
+                            "*A*"))
+       (refused '((defvar *a* 1) (xo-lisp:build-rom "a.ch8")) 'xo-lisp:unknown-name
+                :says "for BUILD-ROM to call" :main nil)))
+
+(define-test "BUILD-ROM, in a program read as text, calls the function it names"
+  (and (eql 5 (global-after '((defvar *a* 1)
+                              (defun play () (setf *a* 5))
+                              (defun main () (setf *a* 7))
+                              (xo-lisp:build-rom "a.ch8" "PLAY"))
+                            "*A*"))))
+
+(define-test "the text of a program with no call is refused, and a call makes it a ROM"
+  (multiple-value-bind (problems compiled) (xo-lisp:check-text "(defun main () 1)")
+    (multiple-value-bind (none rom) (xo-lisp:check-text "(defun main () 1)
+(main)")
+      (when rom (note-rom rom))
+      (values (and (null compiled) (= 1 (length problems))
+                   (search "This program does nothing"
+                           (xo-lisp:problem-message (first problems)))
+                   (null none) rom t)
+              (format nil "It has ~S and ~S." problems none)))))

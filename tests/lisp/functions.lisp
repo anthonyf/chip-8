@@ -452,7 +452,7 @@
 
 (define-test "a mistake elsewhere doesn't make a call through a value seem wrong"
   (let ((refusals
-          (xo-lisp:check-program
+          (check-main
            '((defun fresh (xs) (list (car xs) 2))
              (defun user (g xs)
                (declare (type (function ((list (unsigned-byte 8))) (list (unsigned-byte 8))) g))
@@ -465,7 +465,7 @@
 
 (define-test "a file half written, that calls through a value nothing is kept for yet"
   (let ((refusals
-          (xo-lisp:check-program
+          (check-main
            '((defun user (g xs)
                (declare (type (function ((list (unsigned-byte 8))) (list (unsigned-byte 8))) g))
                (let ((r (funcall g xs))) (pop r) (car r))))
@@ -591,7 +591,7 @@
 
 (define-test "what is refused shows the program as it was written"
   (let ((refusals
-          (xo-lisp:check-program
+          (check-main
            '((declaim (inline call-it))
              (defun call-it (f n)
                (declare (type (function ((unsigned-byte 8)) (unsigned-byte 8)) f))
@@ -844,7 +844,7 @@
   (let* ((form (list 'unknown-thing 1))
          (refusals (progn
                      (setf (cdr (last form)) form)
-                     (xo-lisp:check-program (list (list 'defun 'main '() form))))))
+                     (check-main (list (list 'defun 'main '() form))))))
     (values (and refusals (every (lambda (refusal) (typep refusal 'xo-lisp:malformed-form))
                                  refusals))
             (let ((*print-circle* t)) (format nil "~{~A~^; ~}" refusals)))))
@@ -1357,7 +1357,7 @@
 ;;; compiler wrote it to work the arguments out in order.
 (defun refusal-shows (forms shown)
   "Whether compiling FORMS is refused, showing the form SHOWN."
-  (handler-case (progn (xo-lisp:compile-program forms) nil)
+  (handler-case (progn (compile-main forms) nil)
     (xo-lisp:xo-lisp-error (condition)
       (values (equal shown (xo-lisp:refusal-form condition))
               (format nil "It showed ~S." (xo-lisp:refusal-form condition))))))
@@ -1761,7 +1761,7 @@
    13))
 
 (define-test "an inline function with a parameter named as a global is refused once, however often it is called"
-  (let ((refusals (xo-lisp:check-program
+  (let ((refusals (check-main
                    '((defvar *g* 10)
                      (declaim (inline f))
                      (defun f (*g*) *g*)

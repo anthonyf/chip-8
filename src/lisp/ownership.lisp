@@ -1016,9 +1016,12 @@ those of the function called."
        (setf *scope* scope)
        (finish-binding node (nreverse owners))))
     (series
+     ;; Each form of the start of the program was written somewhere of
+     ;; its own, outside a function.
      (setf (series-forms node)
-           (loop for (each . more) on (series-forms node)
-                 collect (visit each (if more :effect mode))))
+           (map-start-forms (lambda (each last-p)
+                              (visit each (if last-p mode :effect)))
+                            *fn* node))
      node)
     (tags
      (let ((scope *scope*))
@@ -1616,7 +1619,14 @@ gives back."
            (*scope* (mapcar (lambda (var)
                               (list (if (member var owners) :owner :borrow) var))
                             (fn-parameters fn)))
-           (body (visit (fn-body fn) :any))
+           ;; Where the program starts, with no function named to be
+           ;; called last, nothing is given back: what the last form
+           ;; gives is not wanted, as code is made for it.
+           (body (visit (fn-body fn)
+                        (if (and (fn-start-p fn)
+                                 (eq :void (prune (node-type (fn-body fn)))))
+                            :effect
+                            :any)))
            (kind (kind-of body)))
       (note-end fn)
       (when (consp kind)

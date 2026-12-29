@@ -96,7 +96,7 @@
 as malformed, in words that have SAYS in them."
   (let* ((forms (let ((*package* (find-package '#:xo-lisp/tests)))
                   (read-from-string text)))
-         (condition (nth-value 1 (ignore-errors (xo-lisp:compile-program forms)))))
+         (condition (nth-value 1 (ignore-errors (compile-main forms)))))
     (and (typep condition 'xo-lisp:malformed-form)
          (search says (let ((*print-circle* t)) (princ-to-string condition)))
          t)))
@@ -120,7 +120,7 @@ as malformed, in words that have SAYS in them."
 
 (defun refusal-of (forms)
   "What refuses FORMS, if it is refused as malformed."
-  (let ((condition (nth-value 1 (ignore-errors (xo-lisp:compile-program forms)))))
+  (let ((condition (nth-value 1 (ignore-errors (compile-main forms)))))
     (and (typep condition 'xo-lisp:malformed-form)
          (xo-lisp:refusal-message condition))))
 
@@ -163,8 +163,8 @@ last."
 (defun too-deep-p (forms words)
   "Whether FORMS are refused as too many, in WORDS, and are one mistake
 of that kind when mistakes are gathered."
-  (let ((condition (nth-value 1 (ignore-errors (xo-lisp:compile-program forms))))
-        (gathered (xo-lisp:check-program forms)))
+  (let ((condition (nth-value 1 (ignore-errors (compile-main forms))))
+        (gathered (check-main forms)))
     (values (and (typep condition 'xo-lisp:too-many)
                  (search words (xo-lisp:refusal-message condition))
                  (= 1 (length gathered))
@@ -217,7 +217,7 @@ an argument DEEP calls of LOGAND deep, and a MAIN that calls the last."
   ;; What is said of it shows the form as it was written, and that was
   ;; worked out by going down the list, to the end of the stack.
   (flet ((said (forms)
-           (let ((condition (nth-value 1 (ignore-errors (xo-lisp:compile-program forms)))))
+           (let ((condition (nth-value 1 (ignore-errors (compile-main forms)))))
              (and (typep condition 'xo-lisp:xo-lisp-error)
                   (xo-lisp:refusal-message condition)))))
     (let* ((main (intern "MAIN" '#:xo-lisp-user))
@@ -398,10 +398,10 @@ an argument DEEP calls of LOGAND deep, and a MAIN that calls the last."
    47))
 
 (define-test "a program that is no list is refused"
-  (and (typep (nth-value 1 (ignore-errors (xo-lisp:compile-program 3)))
+  (and (typep (nth-value 1 (ignore-errors (compile-main 3)))
               'xo-lisp:malformed-form)
        (typep (nth-value 1 (ignore-errors
-                            (xo-lisp:compile-program '((defun main () 1)) :main 3)))
+                            (compile-main '((defun main () 1)) :main 3)))
               'xo-lisp:malformed-form)))
 
 (define-test "a file with a bracket left open is refused"
@@ -441,7 +441,7 @@ an argument DEEP calls of LOGAND deep, and a MAIN that calls the last."
   (let* ((form (list 'unknown-thing 1))
          (refusals (progn
                      (setf (cdr (last form)) form)
-                     (xo-lisp:check-program
+                     (check-main
                       (list (list 'defun 'bad '() form)
                             '(defun other () (bad))
                             '(defun main () (other)))))))
@@ -488,7 +488,7 @@ an argument DEEP calls of LOGAND deep, and a MAIN that calls the last."
 
 (define-test "a type that makes too many of itself is refused once, and no more after it"
   (let ((refusals
-          (xo-lisp:check-program
+          (check-main
            (append
             '((deftype t0 () '(unsigned-byte 8)))
             (loop for i from 1 to 14
@@ -512,7 +512,7 @@ an argument DEEP calls of LOGAND deep, and a MAIN that calls the last."
    xo-lisp:malformed-form nil "than 200,000 times in this program"))
 
 (define-test "a macro at the top that makes two of itself is refused once when gathering"
-  (= 1 (length (xo-lisp:check-program
+  (= 1 (length (check-main
                 '((defmacro m (n) (if (= n 0) '(progn) `(progn (m ,(1- n)) (m ,(1- n)))))
                   (m 40)
                   (defun main () 1))))))

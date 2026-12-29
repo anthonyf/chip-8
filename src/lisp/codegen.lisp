@@ -482,8 +482,9 @@ and no more, so that it may wrap where they are all that is kept."
      (gen-bindings node)
      (gen (binding-body node)))
     (series
-     (loop for (each . more) on (series-forms node)
-           do (if more (gen-effect each) (gen each))))
+     (map-start-forms (lambda (each last-p)
+                        (if last-p (gen each) (gen-effect each)))
+                      *fn* node))
     (tags
      (gen-tags node)
      (load-constant 0 (node-size node)))
@@ -553,7 +554,11 @@ something: Common Lisp makes nothing of NIL there."
     (binding
      (gen-bindings node)
      (gen-effect (binding-body node)))
-    (series (mapc #'gen-effect (series-forms node)))
+    (series
+     (map-start-forms (lambda (each last-p)
+                        (declare (ignore last-p))
+                        (gen-effect each))
+                      *fn* node))
     (tags (gen-tags node))
     (primitive
      (let ((info (primitive-info (primitive-name node))))

@@ -87,7 +87,7 @@ nothing or can't be done there."
 did: the error of Lisp's own, or that it went on too long."
   (flet ((compile-them ()
            (let ((*error-output* (make-broadcast-stream)))
-             (handler-case (progn (xo-lisp:compile-program forms) nil)
+             (handler-case (progn (compile-main forms) nil)
                (xo-lisp:xo-lisp-error () nil)
                ;; Running out of stack is no error, and stops it as much.
                (serious-condition (condition)
@@ -201,7 +201,7 @@ say what stopped the compiler. True if nothing did."
   "A program that is right, and uses much of the language, to damage.")
 
 (define-test "the program that is damaged is right as it stands"
-  (handler-case (progn (xo-lisp:compile-program *much-of-the-language*) t)
+  (handler-case (progn (compile-main *much-of-the-language*) t)
     (xo-lisp:xo-lisp-error (condition) (values nil (princ-to-string condition)))))
 
 (define-test "a program damaged in any one place is compiled or refused"
