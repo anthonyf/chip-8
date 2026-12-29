@@ -363,7 +363,7 @@ it failed."
                              (xo-lisp-user::defvar *x* (* 2 *speed*))))
                (xo-lisp::note-definition form))
              (and (null (xo-lisp::check-editing :partial t))
-                  (typep (first (xo-lisp::check-editing)) 'xo-lisp:unknown-name))))
+                  (typep (first (xo-lisp::check-editing :main "MAIN")) 'xo-lisp:unknown-name))))
          (xo-lisp::start-program)))))
 
 ;;; --- A program is what is written outside its functions -------------------
@@ -443,3 +443,198 @@ of FORMS has ended. Nothing is named for it to call last."
                            (xo-lisp:problem-message (first problems)))
                    (null none) rom t)
               (format nil "It has ~S and ~S." problems none)))))
+
+(define-test "BUILD-ROM, read as text, takes the name quoted, and in small letters"
+  (and (eql 5 (global-after '((defvar *a* 1)
+                              (defun play () (setf *a* 5))
+                              (xo-lisp:build-rom "a.ch8" 'play))
+                            "*A*"))
+       (let ((*test* nil))
+         (eql 5 (global-after '((defvar *a* 1)
+                                (defun play () (setf *a* 5))
+                                (xo-lisp:build-rom "a.ch8" "play"))
+                              "*A*")))
+       (refused '((defvar *a* 1) (defun play () 1) (xo-lisp:build-rom "a.ch8" (car x)))
+                'xo-lisp:malformed-form :says "as a string or a quoted name" :main nil)
+       ;; A name that is not quoted is a variable to Lisp.
+       (refused '((defvar *a* 1) (defun play () 1) (xo-lisp:build-rom "a.ch8" play))
+                'xo-lisp:malformed-form :says "as a string or a quoted name" :main nil)
+       (refused '((defvar *a* 1) (defun play () 1) (xo-lisp:build-rom "a.ch8" "PLAY" 3))
+                'xo-lisp:malformed-form :says "and is given 3 things" :main nil)
+       ;; It is looked at as much where the function to call is named
+       ;; by whoever compiles the program.
+       (refused '((defvar *a* 1) (defun play () 1) (xo-lisp:build-rom "a.ch8" (car x)))
+                'xo-lisp:malformed-form :says "as a string or a quoted name" :main "PLAY")))
+
+(define-checks "BUILD-ROM takes the name quoted in a file that Lisp compiles too"
+  (call-with-scratch-directory
+   (lambda (directory)
+     (unwind-protect
+         (let* ((file (text-file directory "xo-lisp-test-named.lisp"
+                                 "(in-package #:xo-lisp-user)"
+                                 "(defprogram named)"
+                                 ";; MAIN is a function like any other."
+                                 "(defun main (n) (+ n 2))"
+                                 "(defun play () (main 40))"
+                                 "(build-rom \"xo-lisp-test-named.ch8\" 'play)"))
+                (rom (merge-pathnames "xo-lisp-test-named.ch8" directory))
+                (bare (text-file directory "xo-lisp-test-bare.lisp"
+                                 "(in-package #:xo-lisp-user)"
+                                 "(defprogram bare)"
+                                 "(defun play () 42)"
+                                 "(build-rom \"xo-lisp-test-bare.ch8\" play)")))
+           (multiple-value-bind (said failed) (compile-quietly file)
+             (declare (ignore said))
+             (check "the file compiles" (not failed)))
+           (check "loading it writes a ROM that calls the function named"
+             (progn
+               (let ((*standard-output* (make-broadcast-stream)))
+                 (load (compile-file-pathname file)))
+               (and (probe-file rom)
+                    (let ((machine (chip8:make-machine :platform :xo-chip)))
+                      (chip8:load-rom machine (read-bytes rom))
+                      (loop repeat 10000 until (chip8:machine-fault machine)
+                            do (chip8:step-machine machine))
+                      (= 42 (aref (chip8:machine-v machine) 0))))))
+           (multiple-value-bind (said failed) (compile-quietly bare)
+             (check "a name that is not quoted is refused, as it is read as text"
+               (and failed (search "as a string or a quoted name" said))))
+           (multiple-value-bind (said failed)
+               (compile-quietly
+                (text-file directory "xo-lisp-test-put.lisp"
+                           "(in-package #:xo-lisp-user)"
+                           "(defprogram put)"
+                           "(defun play () 42)"
+                           "(list 1 2)"
+                           "(build-rom \"xo-lisp-test-put.ch8\" 'play)"))
+             (declare (ignore failed))
+             (check "a form left out is to be put in the function that is named"
+               (search "in PLAY, or compile the file" said)))
+           ;; What is found only where code is made is found at the
+           ;; definition, in what MAIN reaches, before BUILD-ROM is come to.
+           (multiple-value-bind (said failed)
+               (compile-quietly
+                (text-file directory "xo-lisp-test-late.lisp"
+                           "(in-package #:xo-lisp-user)"
+                           "(defprogram late)"
+                           "(defvar *k* 1)"
+                           "(defun main () (ash 1 *k*))"
+                           "(defvar *z* 0)"))
+             (check "what making the code finds is said at the definition"
+               (and failed (search "ASH shifts by a number" said))))
+           ;; A function whose name is MAIN in other letters is not taken
+           ;; for the one called last while the program is being written.
+           (multiple-value-bind (said failed)
+               (compile-quietly
+                (text-file directory "xo-lisp-test-other.lisp"
+                           "(in-package #:xo-lisp-user)"
+                           "(defprogram other)"
+                           "(defun main () 1)"
+                           "(defun |Main| (x) x)"
+                           "(defun main (&key x &rest y) 2)"
+                           "(defvar *q* 1)"))
+             (check "no other function is taken for a MAIN that is refused"
+               (and failed
+                    (search "&REST" said)
+                    (not (search "is the function to call last" said)))))
+           (check "what is no name is said in one line, wherever it is printed"
+             (let ((said (handler-case
+                             (macroexpand-1 '(xo-lisp:build-rom "x" (1 2 3 4 5 6 7)))
+                           (error (c) (princ-to-string c)))))
+               (and (stringp said)
+                    (search "(1 2 3 4 ...) is neither" said)
+                    (not (find #\Newline said))))))
+       (xo-lisp::start-program)))))
+
+(define-test "a function of the program's called BUILD-ROM is called like any other"
+  (eql 9 (global-after '((defvar *a* 1)
+                         (defun xo-lisp:build-rom (n) (setf *a* n))
+                         (xo-lisp:build-rom 9))
+                       "*A*")))
+
+(define-test "a program with nothing in it is told so, and what is no form is not told it does nothing"
+  (flet ((messages (text)
+           (mapcar #'xo-lisp:problem-message (xo-lisp:check-text text))))
+    (let ((empty (messages ""))
+          (stray (messages "5"))
+          (begun (messages "(defun f () 1)
+(1 2)")))
+      (values (and (= 1 (length empty))
+                   ;; A macro that is refused was still written to do something.
+                   (equal '(t) (mapcar (lambda (message)
+                                         (and (search "The macro M can't take this" message) t))
+                                       (messages "(defmacro m (a) a)
+(m)")))
+                   ;; (main) is said only where there is a MAIN for it to call.
+                   (search "(main)" (first (messages "(defun main () 1)")))
+                   (let ((said (first (messages "(defun |main| () 1)"))))
+                     (and (search "This program does nothing" said)
+                          (not (search "(main)" said))))
+                   (search "There is nothing in this program" (first empty))
+                   (= 1 (length stray))
+                   (search "This is not a definition" (first stray))
+                   (= 1 (length begun))
+                   (search "This is not a definition" (first begun)))
+              (format nil "They say ~S, ~S and ~S." empty stray begun)))))
+
+(define-test "a function named to be called last, that takes arguments, is shown where it is"
+  (let ((problems (xo-lisp:check-text "(defvar *a* 1)
+(defun play (n) n)" :main "PLAY")))
+    (values (and (= 1 (length problems))
+                 (eql 2 (xo-lisp:problem-start-line (first problems)))
+                 (search "PLAY is the function to call last, with no arguments"
+                         (xo-lisp:problem-message (first problems))))
+            (format nil "It has ~S." problems))))
+
+(define-test "a function called last that is written in place of its call gives what it gives"
+  (eql 300 (run-program '((declaim (inline main)) (defun main () 300)))))
+
+(define-test "and so does one of another name, that gives a number below nought"
+  (eql -3 (run-program '((declaim (inline play)) (defun play () -3)) :main "PLAY")))
+
+(define-test "a LAMBDA is called where it is written outside a function"
+  (and (eql 5 (global-after '((defvar *a* 1) ((lambda (x) (setf *a* x)) 5)) "*A*"))
+       (refused '((defvar *a* 1) ((car x) 5))
+                'xo-lisp:malformed-form :says "is not a function" :main nil)
+       (refused '((defvar *a* 1) (1 2))
+                'xo-lisp:malformed-form :says "This is not a definition" :main nil)))
+
+(define-test "a BUILD-ROM read as text before the function it calls is said to come too soon"
+  (let ((messages (mapcar #'xo-lisp:problem-message
+                          (xo-lisp:check-text "(build-rom \"x.ch8\")
+(defun main () 1)"))))
+    (values (and (= 1 (length messages))
+                 (search "MAIN is defined further on" (first messages)))
+            (format nil "It says ~S." messages))))
+
+(define-test "a macro that comes to no form, outside a function, is said to be that"
+  (let ((messages (mapcar #'xo-lisp:problem-message
+                          (xo-lisp:check-text "(defmacro m () nil)
+(m)"))))
+    (values (equal messages
+                   '("The macro M comes to NIL here, which is no form that does anything outside a function."))
+            (format nil "It says ~S." messages))))
+
+(define-test "a list that does not end, outside a function, is said to be that"
+  (and (refused '((defvar *a* 1) (setf *a* . 5))
+                'xo-lisp:malformed-form :says "A form has to be a list that ends" :main nil)
+       (equal '("A form has to be a list that ends.")
+              (mapcar #'xo-lisp:problem-message
+                      (xo-lisp:check-text "(defun f () 1)
+(f . 5)")))))
+
+(define-test "a form too deep to follow is called a form, and a definition a definition"
+  (flet ((deep () (let ((form 1)) (dotimes (i 3000 form) (setf form (list '+ 1 form)))))
+         (said (forms)
+           (handler-case (progn (xo-lisp:compile-program forms) "")
+             (xo-lisp:xo-lisp-error (c) (princ-to-string c)))))
+    (let ((form (said `((defvar *a* 1) (setf *a* ,(deep)))))
+          (definition (said `((defvar *a* ,(deep)) (setf *a* 1)))))
+      (values (and (search "The form that begins (SETF " form)
+                   (not (search "In *A*" form))
+                   (search "The definition that begins (DEFVAR " definition)
+                   (search "In *A*" definition))
+              (format nil "They say ~S and ~S." form definition)))))
+
+(define-test "a function named to be called last may have arguments it need not be given"
+  (eql 7 (run-program '((defun play (&optional (n 7)) n)) :main "PLAY")))

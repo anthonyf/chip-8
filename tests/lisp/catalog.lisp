@@ -1539,8 +1539,9 @@
     (setf (p-x *p*) 9)
     (defconstant +k+ 2)
     (defvar *n* (+ (p-x *p*) +k+))
+    ((lambda (x) (setf *n* (+ *n* x))) 1)
     (defun main () *n*))
-   :gives 11)
+   :gives 12)
   ("a constant read by a function that is called outside a function before the DEFCONSTANT"
    ((defun f () +k+) (defvar *a* (f)) (defconstant +k+ 5) (defun main () *a*))
    :refused xo-lisp:unknown-name :about +k+

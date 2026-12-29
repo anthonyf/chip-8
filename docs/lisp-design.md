@@ -433,7 +433,8 @@ what Common Lisp does with the forms of a file it loads.
 **Decided.** No function is called that the program does not call.
 `main` is a function like any other, and a program that begins in it
 says so, with `(main)` as its last form. A program of definitions alone
-would do nothing, and is refused, with that said.
+is refused, with that said: it is taken for one whose call was left
+out, though what its global variables begin as would be worked out.
 
 ```lisp
 (defvar *lives* 3)
@@ -453,8 +454,10 @@ would do nothing, and is refused, with that said.
   compiles, between `defprogram` and `build-rom`, is compiled so: there
   a call written outside a function would be Lisp's to do, so
   `build-rom` is what calls `main`, or the function it is given the name
-  of. Read as text, `(build-rom "name.ch8")` is that call where it is
-  written, so that one file is the same program both ways.
+  of, as a string or a quoted name. Read as text, `(build-rom
+  "name.ch8")` is that call where it is written, so that one file is the
+  same program both ways. A program that defines a function of its own
+  called `build-rom` or `defprogram` calls that, as it would any other.
 - **They are checked as the body of a function is.** The forms are put
   together, with what the global variables begin as, in the function the
   program starts in. Its types are worked out with the rest of the
@@ -477,12 +480,12 @@ would do nothing, and is refused, with that said.
   refused as well. What the functions that are called come to counts,
   for all of these. The body of a `lambda` written in such a form is
   held to the order as well, whenever it is called, for all but the
-  global variables it uses, which are looked at where it is called. A function may still call one written
-  after it, and use a variable written after it, so long as nothing
-  written outside a function calls it before then. In a file that Lisp compiles, the
-  order is looked at when the ROM is made, and not as each definition
-  is compiled, since one compiled again alone is not known to be where
-  it was.
+  global variables it uses, which are looked at where it is called. A
+  function may still call one written after it, and use a variable
+  written after it, so long as nothing written outside a function calls
+  it before then. In a file that Lisp compiles, the order is looked at
+  when the ROM is made, and not as each definition is compiled, since
+  one compiled again alone is not known to be where it was.
 - **A variable has one `defvar`.** A second of the same name is refused:
   in Common Lisp it does nothing to a variable that has a value, and a
   `setf` says what is meant. A `defparameter` of a variable that is
@@ -498,11 +501,14 @@ would do nothing, and is refused, with that said.
   `build-rom`, a form that defines nothing is no macro of the
   compiler's: Lisp itself does it, and it is not in the ROM. `build-rom`
   reads the file and warns if there are such forms, with how many and
-  the first of them, so that none is left out and nothing said. `xo-lisp:compile-rom`, `tools/xo-lisp.lisp` and the
-  editor in the browser read the text themselves, and take every form.
+  the first of them, so that none is left out and nothing said.
+  `xo-lisp:compile-rom`, `tools/xo-lisp.lisp` and the editor in the
+  browser read the text themselves, and take every form.
 - **What is no list is still refused there**: a word or a number alone
   outside a function does nothing, and is most often what is left of a
-  bracket closed too soon. So is a macro there that comes to one.
+  bracket closed too soon. So is a macro there that comes to one, a
+  list that begins with a number or a string, and one that does not
+  end.
 
 ## Types
 
@@ -2401,7 +2407,7 @@ test is adding a line:
 - The emulator and its debugger, to run and step through what is compiled.
 - A first compiler, the system `chip8/lisp`, in `src/lisp/`.
   `(xo-lisp:compile-program forms)` takes the forms of a program and gives
-  the bytes of a ROM; `tools/xo-lisp.lisp` does it for a file. The program
+  the ROM it compiles to; `tools/xo-lisp.lisp` does it for a file. The program
   does what is written outside its functions, in order, and ends when
   the last of that is done.
 - Its tests, in `tests/lisp/`, which are tables: programs that are
@@ -2468,7 +2474,11 @@ test is adding a line:
   definition, checks the program as it stands and reports what is refused
   as an error of the Common Lisp compiler at the form that is wrong; a
   function not yet defined waits; recursion is looked for at each
-  definition; loading the file writes the ROM. Tried with SBCL's
+  definition; what is found only where code is made is looked for in
+  what `main` reaches, if there is a `main` that needs no arguments,
+  and is refused there even if `build-rom` goes on to name another
+  function, which that `main` is never called from; loading the file
+  writes the ROM. Tried with SBCL's
   `compile-file`, whose notes name the inner form. Not yet tried in Slime.
 - A function given to an inline function, as `#'name` or a `lambda`, is put
   in place where it is called. `mapc`, `reduce`, `mapcar` and the other list

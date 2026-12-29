@@ -238,7 +238,7 @@ more"
                   collect name)))
     (values (null differ) (format nil "Not so of ~{~A~^, ~}." differ))))
 
-(define-test "a stray NIL doesn't give its place to what is wrong with the name to begin in"
+(define-test "a stray NIL doesn't give its place to what is wrong with the name to call last"
   (multiple-value-bind (problems compiled)
       (xo-lisp:check-text "(defun main () 1) nil" :main 5)
     (values (and (null compiled)

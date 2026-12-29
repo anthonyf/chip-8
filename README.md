@@ -209,7 +209,7 @@ The compiler is an ordinary Common Lisp system:
 
 ```lisp
 (asdf:load-system "chip8/lisp")
-(xo-lisp:compile-program '((defun main () (+ 1 2)) (main)))   ; the ROM's bytes
+(xo-lisp:compile-program '((defun main () (+ 1 2)) (main)))   ; the ROM, compiled
 (xo-lisp:compile-rom "examples/snake.lisp")            ; writes snake.ch8
 (xo-lisp:check-text "(defun main () (+ 1 2)) (main)")  ; problems, with lines and columns
 ```
