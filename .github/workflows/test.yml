@@ -1,0 +1,35 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Lumen is a repository of its own. Use a commit known to work.
+  LUMEN_COMMIT: e886152ba41b38e5accbbef48c36c308ce4da7e0
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: anthonyf/lumen
+          ref: ${{ env.LUMEN_COMMIT }}
+          path: lumen
+      - name: Install SBCL
+        run: sudo apt-get update && sudo apt-get install -y sbcl
+      - name: Test the emulator and the compiler
+        run: >
+          sbcl --noinform --non-interactive
+          --eval '(require :asdf)'
+          --eval '(asdf:load-asd (truename "lumen/lumen.asd"))'
+          --eval '(asdf:load-asd (truename "chip8.asd"))'
+          --eval '(asdf:test-system "chip8")'
