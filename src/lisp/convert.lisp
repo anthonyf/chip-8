@@ -227,15 +227,6 @@ NIL: that is looked at when the whole program has been converted."
 ;;; reads that value. That is not built, so a program that binds one is
 ;;; refused: a variable of the function alone would give another answer.
 
-(defvar *library-code* nil
-  "Whether the form being converted came with the language. It goes with
-the form and not with where it is converted: a LAMBDA of the program is
-put in place in a function of the library, and a value for a parameter
-left out is converted where the call is, and each is the program's all
-the same. So it is set where a function's own forms begin, kept with a
-function that is given on, as what is in scope there is, and asked of a
-LAMBDA itself where one is come to. See CAPTURE and LAMBDA-LIBRARY-P.")
-
 (defun library-code-p ()
   "Whether what is being converted came with the language: a variable of
 it is its own, whatever the program names."
@@ -1047,7 +1038,7 @@ thing for an argument of another type is that, if it is given one."
               "What the macro ~A makes holds itself, is nested too deep, or ~
                is far too big for a program."
               (first form)))
-    made))
+    (stands-for (own-copy made form) form)))
 
 ;;; --- Calls --------------------------------------------------------------
 
@@ -1210,6 +1201,13 @@ parameter NAME it is given to is declared to have."
     (unless (eq (third type) :void)
       (unify (third type) (fn-result fn) form))))
 
+(defvar *library-call* nil
+  "For the function of the library being put in place, the call the
+program wrote that it came of, its own or that of a function of the
+library that calls it, as a variable's GIVEN-IN has it for one that the
+call does not give itself. What is refused in the library's own forms is
+shown there.")
+
 (defun inline-call (fn arguments form context)
   "The body of FN in place of a call to it: a LET of its parameters. A
 parameter that is given a function is not a variable: FUNCALL of it puts
@@ -1223,9 +1221,17 @@ the function in place."
          (vars (loop for parameter in (fn-parameters fn)
                      for argument in arguments
                      unless (function-form-p argument)
-                       collect (make-var :name (var-name parameter) :kind :local
-                                         :fn *fn* :init (convert argument :any)
-                                         :ownership (var-ownership parameter)))))
+                       collect (make-var
+                                :name (var-name parameter) :kind :local
+                                :fn *fn* :init (convert argument :any)
+                                :ownership (var-ownership parameter)
+                                :given-in
+                                (and (fn-library-p fn)
+                                     (if *library-code*
+                                         (and *library-call*
+                                              (append *library-call*
+                                                      (list (fn-name fn))))
+                                         (list form (fn-name fn) t)))))))
     (loop for (nil given) in functions
           do (when (and given (symbolp given))
                (check-given-is-function given form)))
@@ -1281,6 +1287,9 @@ the function in place."
                       (*function-values* functions)
                       (*function-types* types)
                       (*inlining* (cons fn *inlining*))
+                      (*library-call* (cond ((not (fn-library-p fn)) nil)
+                                            (*library-code* *library-call*)
+                                            (t (list form (fn-name fn) nil))))
                       (*library-code* (fn-library-p fn))
                       ;; A value for a parameter left out, which this may
                       ;; be put in place for, is not what is written here.

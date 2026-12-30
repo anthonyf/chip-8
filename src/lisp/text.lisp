@@ -330,12 +330,49 @@ line of it begins."
                                 end-line end-column)))
                       (list address nil nil nil nil)))))
 
+(defun origin-message (refusal)
+  "What is said where a number that REFUSAL is about came to take two
+bytes."
+  (format nil "A number first holds more than a byte does here, and so ~
+               is one of 16 bits. That is refused ~:[elsewhere~;~:*in ~A~]: ~
+               see what is said there."
+          (refusal-definition refusal)))
+
+(defun origin-problems (refusal span forms spans starts shown-p)
+  "The problem, in a list, that says where the number that REFUSAL is
+about came to take two bytes, if it kept where: none if that is not in
+the text, if SHOWN-P says it has been looked at for another refusal, or
+if SPAN, where the refusal itself is shown, is inside it, which says no
+more than the refusal does."
+  (let* ((origin (refusal-origin refusal))
+         (found (cond ((consp origin)
+                       (or (gethash origin spans)
+                           ;; What is quoted with a mark and no list is
+                           ;; found by what the mark is before.
+                           (and (named-p (first origin) "QUOTE")
+                                (consp (rest origin))
+                                (consp (second origin))
+                                (gethash (second origin) spans))))
+                      ((defined-in-p origin)
+                       (or (cdr (defined-in-place origin))
+                           (definition-span (defined-in-name origin)
+                                            forms spans))))))
+    (and found
+         (not (funcall shown-p origin))
+         (not (and span
+                   (<= (car found) (car span))
+                   (<= (cdr span) (cdr found))))
+         (list (make-problem-at (origin-message refusal) nil found starts)))))
+
 (defun check-text (text &key main)
   "Compile the program in TEXT, a string. Gives back its problems, in the
-order they were found, and the COMPILED if there were none. Text that
-can't be read all through has that as its one problem. With a COMPILED
-comes a third value, for whoever steps through the program: where in the
-text each part of its code was made from, as SOURCE-STEPS has it."
+order they were found, and the COMPILED if there were none. After one
+that refuses a number for taking two bytes comes another, where the
+number came to, if that place has not been looked at for a problem
+before it: see ORIGIN-PROBLEMS. Text that can't be read all through
+has that as its one problem. With a COMPILED comes a third value, for
+whoever steps through the program: where in the text each part of its
+code was made from, as SOURCE-STEPS has it."
   (multiple-value-bind (forms spans trouble atoms) (read-text text)
     (let ((starts (line-starts text)))
       (if trouble
@@ -355,14 +392,21 @@ text each part of its code was made from, as SOURCE-STEPS has it."
                 ;; What stops the whole check is one more problem.
                 (handler-case (check-program forms :main main)
                   (xo-lisp-error (refusal) (list refusal)))
-              (values (loop for refusal in refusals
-                            collect (multiple-value-bind (span left)
-                                        (refusal-span refusal forms spans atoms text)
-                                      (setf atoms left)
-                                      (make-problem-at
-                                       (refusal-message refusal)
-                                       (refusal-definition refusal)
-                                       span starts)))
+              (values (let ((origins '()))
+                        (loop for refusal in refusals
+                              append (multiple-value-bind (span left)
+                                         (refusal-span refusal forms spans
+                                                       atoms text)
+                                       (setf atoms left)
+                                       (cons (make-problem-at
+                                              (refusal-message refusal)
+                                              (refusal-definition refusal)
+                                              span starts)
+                                             (origin-problems
+                                              refusal span forms spans starts
+                                              (lambda (origin)
+                                                (prog1 (member origin origins)
+                                                  (push origin origins))))))))
                       compiled
                       (and compiled
                            (source-steps compiled forms spans starts)))))))))

@@ -28,6 +28,8 @@
            ;; what a program is refused with
            #:xo-lisp-error #:refusal-form #:refusal-definition #:refusal-place
            #:refusal-about #:refusal-message #:refusal-within
+           #:refusal-origin
+           #:defined-in-p #:defined-in-name #:defined-in-place
            #:malformed-form #:unknown-name #:type-mismatch
            #:used-after-move #:borrow-conflict #:move-missing #:borrow-outlives
            #:changed-capture
