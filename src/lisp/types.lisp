@@ -5,11 +5,16 @@
 ;;;; A type is one of
 ;;;;   :U8 :S8 :U16 :S16        the four integers
 ;;;;   :BOOLEAN                 T or NIL, in a byte
+;;;;   :CHARACTER               a character, as its number in the program
+;;;;   :STRING                  the address of a string's bytes in the ROM;
+;;;;                            NIL when there is none
 ;;;;   :VOID                    no value at all
 ;;;;   (:LIST element)          NIL or a cons whose car is ELEMENT
 ;;;;   (:STRUCT name)           a structure, by pointer; NIL when there is none
 ;;;;   (:ARRAY element size)    an array, by pointer
 ;;;;   (:SPRITE rows planes)    the address of a sprite's bytes
+;;;;   (:FONT rows planes)      the address of a font's table, whose sprites
+;;;;                            are all (:SPRITE rows planes)
 ;;;;   (:SOUND pitch)           the address of a sound's bytes
 ;;;;   (:FUNCTION (argument ...) result width)
 ;;;;   a TVAR
@@ -144,6 +149,11 @@ for how wide the functions in them are."
 (defun integer-type-p (type) (and (assoc (prune type) *integers*) t))
 (defun signed-type-p (type) (and (member (prune type) '(:s8 :s16)) t))
 
+(defun never-nil-type-p (type)
+  "Whether a value of TYPE is never NIL, and so is always true, whatever
+its bytes are: a number, or a character, which may be numbered nought."
+  (or (integer-type-p type) (eq :character (prune type))))
+
 (defun resolve (type)
   "TYPE with nothing unknown left in it. What was never settled becomes the
 least that will do: a byte for a number, a boolean for NIL. How wide a
@@ -177,7 +187,7 @@ looked at."
   "How many bytes a value of TYPE takes: 0, 1 or 2."
   (let ((type (resolve type)))
     (cond ((eq type :void) 0)
-          ((member type '(:u8 :s8 :boolean)) 1)
+          ((member type '(:u8 :s8 :boolean :character)) 1)
           ;; A function kept as a value is a number that says which, or
           ;; a pointer to a closure.
           ((and (consp type) (eq (first type) :function))
@@ -194,7 +204,7 @@ yet be kept as one that gives nothing counts as giving what it gives."
           ((tvar-p type) nil)
           ((atom type) type)
           (t (ecase (first type)
-               ((:struct :sprite) type)
+               ((:struct :sprite :font) type)
                (:list (let ((of (settled-type (second type) as-given-p)))
                         (and of (list :list of))))
                (:maybe (let ((of (settled-type (second type) as-given-p)))
@@ -231,29 +241,54 @@ yet be kept as one that gives nothing counts as giving what it gives."
            (format nil "~(~S~)" (fifth (assoc type *integers*))))
           ((eq type :boolean) "boolean")
           ((eq type :void) "no value")
+          ((eq type :character) "character")
+          ((eq type :string) "string")
           (t (ecase (first type)
                (:list (format nil "(list ~A)" (type-words (second type))))
                (:maybe (format nil "~A or NIL" (type-words (second type))))
                (:struct (format nil "~(~A~)" (second type)))
                (:array (format nil "(array ~A (~D))"
                                (type-words (second type)) (third type)))
-               (:sprite (format nil "(sprite ~D~@[ ~D~])" (second type)
-                                (and (/= 1 (third type)) (third type))))
+               ((:sprite :font)
+                (format nil "(~(~A~) ~D~@[ ~D~])" (first type) (second type)
+                        (and (/= 1 (third type)) (third type))))
                (:function (format nil "(function (~{~A~^ ~}) ~A)"
                                   (mapcar #'type-words (second type))
                                   (type-words (third type)))))))))
 
 (defun type-clash (form wanted found)
-  (if (and (maybe-type-p found) (number-type-p wanted))
-      (refuse 'type-mismatch form
-              "This is ~A, and a number is wanted: it may be NIL here. Test ~
-               it first, as in (when x ...) or (if x ... ...), and use it ~
-               where it has been found not to be NIL."
-              (type-words found)
-              :wanted wanted :found found)
-      (refuse 'type-mismatch form "This is ~A, and ~A is wanted."
-              (type-words found) (type-words wanted)
-              :wanted wanted :found found)))
+  (flet ((list-p (type) (and (consp type) (eq (first type) :list)))
+         (character-p (type) (eq :character (prune type))))
+    (cond ((and (maybe-type-p found) (number-type-p wanted))
+           (refuse 'type-mismatch form
+                   "This is ~A, and a number is wanted: it may be NIL here. ~
+                    Test it first, as in (when x ...) or (if x ... ...), and ~
+                    use it where it has been found not to be NIL."
+                   (type-words found)
+                   :wanted wanted :found found))
+          ((or (and (nil-type-p found) (character-p wanted))
+               (and (nil-type-p wanted) (character-p found)))
+           (refuse 'type-mismatch form
+                   "This is ~A, and ~A is wanted. A character or NIL is not ~
+                    held yet: where there may be none, say so apart, as ~
+                    with a variable that is true or false beside it."
+                   (type-words found) (type-words wanted)
+                   :wanted wanted :found found))
+          ;; LENGTH of what is not known to be a string, where it is
+          ;; written, is LENGTH of a list: that may be how a string came
+          ;; to be where a list is wanted.
+          ((or (and (eq found :string) (list-p wanted))
+               (and (eq wanted :string) (list-p found)))
+           (refuse 'type-mismatch form
+                   "This is ~A, and ~A is wanted. A string is no list of ~
+                    its characters. If this is LENGTH of a string, say ~
+                    that it is one: (length (the string ...)), or ~
+                    (declare (type string name)) where it is named."
+                   (type-words found) (type-words wanted)
+                   :wanted wanted :found found))
+          (t (refuse 'type-mismatch form "This is ~A, and ~A is wanted."
+                     (type-words found) (type-words wanted)
+                     :wanted wanted :found found)))))
 
 (defun within-type-p (variable type)
   "Whether VARIABLE, a type not yet known, is part of TYPE."
@@ -293,7 +328,7 @@ function that takes or gives a function of its own type. It has no end."
              (:struct (unless (eq (second a) (second b)) (type-clash form a b)))
              (:array (unless (eql (third a) (third b)) (type-clash form a b))
               (unify (second a) (second b) form))
-             (:sprite
+             ((:sprite :font)
               (unless (equal a b) (type-clash form a b)))
              (:function
               (unless (= (length (second a)) (length (second b)))
@@ -360,7 +395,9 @@ FOUND-P is whether VARIABLE is what was found, and TYPE what is wanted."
               ;; NIL is no number, whichever of the two is met first.
               (when (eq :int (tvar-kind type)) (fail))
               (when (null (tvar-kind type)) (setf (tvar-kind type) :nil)))
-             ((member type '(:boolean :void)))
+             ;; NIL is false, and nothing; and a string is a pointer, of
+             ;; which NIL is the one of nought.
+             ((member type '(:boolean :void :string)))
              ((and (consp type)
                    (member (first type) '(:list :struct :function :maybe))))
              (t (fail)))))

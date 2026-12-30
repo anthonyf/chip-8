@@ -144,6 +144,12 @@ written here that the key could be."
                              with IF or COND.~@[ For whatever is left, the ~
                              clause begins with T alone, not in a list.~]"
                             key key))
+                   ((characterp key)
+                    (refuse 'not-built clause
+                            "~S can't be what the key of a CASE is: only a ~
+                             whole number can, yet. Write a COND that ~
+                             tests with CHAR=."
+                            key))
                    (t
                     (refuse 'not-built clause
                             "~S can't be what the key of a CASE is: only a ~

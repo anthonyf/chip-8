@@ -1651,3 +1651,165 @@
     (defun main () (+ *a* *b*)))
    :refused xo-lisp:unknown-name :about *b*
    :right 3 :lifts "a check that follows which way a function goes"))
+
+;;; A string is written in the program and lies in the ROM: nothing owns
+;;; it, and it is never freed or changed, so the checker of ownership has
+;;; nothing to say of one. A character is a byte, as a number is.
+
+(define-catalog "Characters and strings"
+  ("a string in two variables at once"
+   (let ((a "AB")) (let ((b a)) (+ (length a) (length b))))
+   :gives 4)
+  ("a string given to a function that keeps it, and used after"
+   ((defvar *kept* "")
+    (defun keep (s) (declare (type string s)) (setq *kept* s) 0)
+    (defun main () (let ((s "ABC")) (keep s) (+ (length s) (length *kept*)))))
+   :gives 6)
+  ("a string given back by the function that wrote it"
+   ((defun pick (n) (if (= n 1) "ONE" "OTHER"))
+    (defun main () (length (pick 2))))
+   :gives 5)
+  ("a string in a list that is freed, and used after"
+   (let ((s "AB")) (let ((xs (list s "C"))) (length (car xs))) (length s))
+   :gives 2)
+  ("a string that a closure captures, used outside it too"
+   ((defun call (f) (declare (type (function () (unsigned-byte 8)) f)) (funcall f))
+    (defun main () (let ((s "ABC")) (let ((f (lambda () (length s)))) (+ (call f) (length s))))))
+   :gives 6)
+  ("a character of one string compared with one of another"
+   (let ((s "AB")) (if (char= (char s 0) (char "BA" 1)) 1 0))
+   :gives 1)
+  ("a small letter is not the capital"
+   (if (char= #\a #\A) 1 0)
+   :gives 0)
+  ("the character nought, tested"
+   (let ((c #\0)) (if c 1 2))
+   :gives 1)
+  ("a digit made of a number, compared with the digit written"
+   (let ((n 7)) (if (char= (digit-char n) #\7) 1 0))
+   :gives 1)
+  ("how long NIL is, where a string is held"
+   (let ((s "abc")) (setq s nil) (length s))
+   :gives 0)
+  ("the first of an empty list of characters, tested"
+   (let ((xs (list #\a))) (pop xs) (if (car xs) 1 0))
+   :gives 0)
+  ("a character past the end of a string"
+   (let ((s "ABC") (i 3)) (if (char= (char s i) #\A) 1 0))
+   :stops "There is no character there, and the program stops as at an index outside an array."
+   :lisp-signals t)
+  ("a character of NIL, where a string is held"
+   (let ((xs (list "a"))) (pop xs) (if (char= (char (car xs) 0) #\a) 1 0))
+   :stops "NIL has no characters."
+   :lisp-signals t)
+  ("the first of an empty list of characters, compared"
+   (let ((xs (list #\a))) (pop xs) (if (char= (car xs) #\a) 1 0))
+   :stops "There is no character there, and NIL is none."
+   :lisp-signals t)
+  ("a digit made of a number past nine, compared"
+   (let ((n 12)) (if (char= (digit-char n) #\A) 1 0))
+   :stops "DIGIT-CHAR gives NIL, which is no character."
+   :lisp-signals t)
+  ("the first of an empty list of characters, in a variable that is tested"
+   (let ((xs (list #\a))) (pop xs) (let ((c (car xs))) (if c 1 0)))
+   :stops "A variable holds a character and not a character or NIL, so the program stops where it is given what is not there."
+   :lisp-gives 0
+   :lifts "A character or NIL in a variable, as a number of 8 bits or NIL is held.")
+  ("a digit made of a number past nine, and not used"
+   (let ((n 12)) (digit-char n) 1)
+   :stops "DIGIT-CHAR gives a character and not a character or NIL, so the program stops there."
+   :lisp-gives 1
+   :lifts "A character or NIL as what a form gives.")
+  ("a digit made of a number past nine that is written out"
+   (if (char= (digit-char 12) #\A) 1 0)
+   :stops "DIGIT-CHAR gives NIL, which is no character."
+   :lisp-signals t)
+  ("two characters asked whether they are the same with EQ"
+   (let ((s "aba")) (if (eq (char s 0) (char s 2)) 1 0))
+   :gives 1)
+  ("a string asked whether it is itself"
+   (let ((s "ab")) (if (eq s s) 1 0))
+   :refused xo-lisp:not-built
+   :right 1
+   :lifts "STRING=, which compares what two strings have in them. EQ of two strings is refused whatever they are, since of two that are written the same Common Lisp does not say whether they are one, and here they always are.")
+  ("a digit made of a number past nine, and only tested"
+   (let ((n 12)) (if (digit-char n) 1 0))
+   :stops "DIGIT-CHAR gives a character and not a character or NIL, so the program stops there, tested or not."
+   :lisp-gives 0
+   :lifts "A character or NIL as what a form gives.")
+  ("the first of an empty list of characters, asked with EQ whether it is one"
+   (let ((xs (list #\a))) (pop xs) (if (eq (car xs) #\a) 1 0))
+   :stops "There is no character there, and EQ of characters wants one, as CHAR= does."
+   :lisp-gives 0
+   :lifts "A character or NIL as what a form gives.")
+  ("the first of an empty list of characters, or another character"
+   (let ((xs (list #\0))) (pop xs) (if (char= (or (car xs) #\z) #\z) 1 0))
+   :stops "An OR gives a character and not a character or NIL, so what it is given is worked out as one."
+   :lisp-gives 1
+   :lifts "A character or NIL as what a form gives.")
+  ("a constant that is a string"
+   ((defconstant +name+ "abc")
+    (defun main () (length +name+)))
+   :refused xo-lisp:not-constant
+   :right 3
+   :lifts "Constants that are strings or characters: a constant is a number so far, and a DEFVAR or a DEFPARAMETER holds either.")
+  ("the number of a character"
+   (char-code #\A)
+   :refused xo-lisp:malformed-form
+   :decided "The compiler numbers the characters of a program itself, so the number would be another here."
+   :lisp-gives 65)
+  ("a character where a number is wanted"
+   (+ #\A 1)
+   :refused xo-lisp:type-mismatch
+   :wrong "A character is no number.")
+  ("a number where a character is wanted"
+   (if (char= #\A 65) 1 0)
+   :refused xo-lisp:type-mismatch
+   :wrong "A number is no character.")
+  ("how long a string is, in a function that does not say it takes one"
+   ((defun long (s) (length s))
+    (defun main () (long "AB")))
+   :refused xo-lisp:type-mismatch
+   :right 2
+   :lifts "LENGTH that is settled once the types of the whole program are known: until then it is LENGTH of a list where its argument is not known to be a string, and (declare (type string s)) says that it is.")
+  ("a character of a string read as the element of an array is"
+   (let ((s "AB")) (if (char= (aref s 0) #\A) 1 0))
+   :refused xo-lisp:type-mismatch
+   :right 1
+   :lifts "AREF of a string: CHAR reads the same character.")
+  ("an array read at a number that has a sign, and holds none less than nought"
+   ((defvar *a* (make-array 3 :initial-element 7))
+    (defun main () (let ((i -1)) (incf i) (aref *a* i))))
+   :refused xo-lisp:type-mismatch
+   :right 7
+   :lifts "A check as the program runs that an index is not less than nought.")
+  ("a string read at a number that has a sign, and holds none less than nought"
+   (let ((s "abc") (i -1)) (incf i) (if (char= (char s i) #\a) 1 0))
+   :refused xo-lisp:type-mismatch
+   :right 1
+   :lifts "A check as the program runs that the number is not less than nought.")
+  ("a digit made of a number that has a sign, and is none less than nought"
+   (let ((n -5)) (if (char= (digit-char (mod n 10)) #\5) 1 0))
+   :refused xo-lisp:type-mismatch
+   :right 1
+   :lifts "A check as the program runs that the number is not less than nought.")
+  ("a character or NIL as what a function gives"
+   ((defun pick (x) (when (= x 1) #\a))
+    (defun main () (if (pick 1) 1 0)))
+   :refused xo-lisp:type-mismatch
+   :right 1
+   :lifts "A character or NIL as what a form gives.")
+  ("a string asked whether it is a cell of a list"
+   (let ((s "ab")) (if (consp s) 1 0))
+   :refused xo-lisp:type-mismatch
+   :right 0
+   :lifts "CONSP of what is known to be no list, which is false whatever it is.")
+  ("a string asked whether it is the end of a list"
+   (let ((s "ab")) (if (endp s) 1 0))
+   :refused xo-lisp:type-mismatch
+   :wrong "ENDP is asked of a list only.")
+  ("a key of a CASE that is a character"
+   (let ((c #\a)) (case c (#\a 1) (t 2)))
+   :refused xo-lisp:not-built
+   :right 1
+   :lifts "Keys of a CASE that are characters, compared as CHAR= compares them."))

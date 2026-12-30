@@ -511,7 +511,7 @@
         (let ((f (make xs)))
           (declare (type (function () (unsigned-byte 8)) f))
           (funcall f)))))
-   xo-lisp:not-built xs "capturing a pointer comes later")
+   xo-lisp:not-built xs "capturing a pointer to the heap comes later")
   ("a closure that captures a function"
    ((defun inc (x) (+ x 1))
     (defun make (g)

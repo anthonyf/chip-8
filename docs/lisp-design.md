@@ -324,10 +324,12 @@ Common Lisp has given one. Refused:
 - **anything defined for the whole program** under a name of Common
   Lisp's, whatever that name is there: a function or a macro (`defun`,
   `defmacro`, a function that `setf` calls), a variable (`defvar`,
-  `defparameter`, `defconstant`, `defsprite`), a type (`deftype`), and a
-  structure, with what it defines there: `(defstruct make (array ...))`
-  would define `make-array`, and `(defstruct tree ...)` `copy-tree`. So `car`, `when`, `if`, `pi`, `mod`, `declare`,
-  and `gensym`, which the language does not have, can't be defined.
+  `defparameter`, `defconstant`, `defsprite`, `deffont`), a type
+  (`deftype`), and a structure, with what it defines there:
+  `(defstruct make (array ...))` would define `make-array`, and
+  `(defstruct tree ...)` `copy-tree`. So `car`, `when`, `if`, `pi`,
+  `mod`, `declare`, and `gensym`, which the language does not have,
+  can't be defined.
   Common Lisp does not let a program define these either.
 - **a parameter, or a variable of a `let` or of a loop,** called by a
   constant or a variable of Common Lisp's: `t`, `pi`, `*package*`, `+`.
@@ -338,8 +340,9 @@ Common Lisp has given one. Refused:
 `(defun if (x) 5)` used to be taken. A package that shadows such a name
 has a name of its own that is spelled the same, and that one is the
 program's to define as a function, a variable or a structure. Some
-types go by how they are spelled, in whatever package: `list` and
-`boolean`, unless a structure of the program's defined before then is
+types go by how they are spelled, in whatever package: `list`,
+`boolean`, `character`, `string` and `simple-string`, which is a string
+here, unless a structure of the program's defined before then is
 so called, and those
 written with what they take, as `(unsigned-byte 8)`,
 `(or null (unsigned-byte 8))` and `(array ...)` are. A `deftype` of the
@@ -528,7 +531,8 @@ with Common Lisp's own `declare` and `the`.
 
 **Open.** A function that works on several types, such as `length`, is
 compiled once for each type it is used with. That costs ROM. Whether to limit
-it, and how, is not settled.
+it, and how, is not settled. `length` of a string is not that function at
+all: see "Characters and strings".
 
 ### Numbers
 
@@ -631,8 +635,8 @@ number and so always true, and can warn.
 `second`, `third` and `nth` past the end of a list. Nothing is read from
 memory to find it.
 
-For a list of lists, or of structures, that is all there is to say: NIL
-is one of them. For a list of numbers NIL is no number, and whether the
+For a list of lists, of structures or of strings, that is all there is to
+say: NIL is one of them. For a list of numbers NIL is no number, and whether the
 list is empty is only known as the program runs. So:
 
 - **Tested, it is false.** `(if (car xs) ...)`, `(when (pop xs) ...)`,
@@ -678,11 +682,14 @@ goes on with a number that was not there:
   of a list of them is a number. Testing the `car` itself,
   `(if (car xs) ...)`, is right for any list.
 - A variable declared a number is one.
+- A character or NIL is not held either, so a variable given the first
+  of a list of characters is a character. Testing the `car` itself is
+  right there too.
 - A variable that a `lambda` that is kept uses, or that an `asm` names,
-  is a number: those take only numbers so far. So is what a function
-  that is kept as a value gives or takes. Given a variable that holds
-  the first of a list, as `(buzz x)` is, it is looked at there, and the
-  program stops if there was none.
+  is a number, and not a number or NIL: neither takes one that may be
+  NIL so far. So is what a function that is kept as a value gives or
+  takes. Given a variable that holds the first of a list, as `(buzz x)`
+  is, it is looked at there, and the program stops if there was none.
 - `(car nil)` written out, with no list to be empty, in a variable.
 
 A field read or written through NIL where a structure was wanted, as
@@ -791,19 +798,84 @@ when the program is compiled, so there is nothing to ask.
 whose fields own something would give what they own two owners, so it would
 have to copy those as well, or be kept to structures that own nothing.
 
-**Decided.** A string is an array of bytes. It may have its own type name, so
-that the compiler knows which functions draw text, but it is laid out as a
-byte array.
-
 **Decided.** Constants live in the ROM and never touch the heap:
 
 - quoted lists and other quoted data,
 - string literals,
-- sprites,
+- sprites, and fonts,
 - symbols, each interned at one address.
 
-They are read-only. A string that the program changes is a copy in an
-ordinary array.
+They are read-only.
+
+#### Characters and strings
+
+**Decided.** A character is a type of its own, `character`, and takes a
+byte. It is no number: `(+ #\A 1)` is refused, as Common Lisp signals an
+error for it. Two characters are compared with `char=` and `char/=`. A
+character is true, whatever its number, as a number is.
+
+**Decided.** The byte is the character's number in the program, which the
+compiler gives it: the digits `#\0` to `#\9` are 0 to 9, and every other
+character is numbered from 10 in the order the compiler comes to it. A
+program has 256 characters at most, the ten digits among them whether
+it uses them or not. That is no numbering Common Lisp has, so
+`char-code`, `code-char` and `char-int` are refused: a program that used
+them would give another answer here. For the same reason an `asm` takes
+no character where an instruction takes a number, written out or in a
+variable, nor a string or a font, whose bytes have the numbers in them;
+and neither do the functions of the library that are written with an
+`asm`, such as `draw-digit`.
+
+**Decided.** `(digit-char n)` is the character of the digit `n`. Since a
+digit is its own number, nothing is worked out: only that `n` is no more
+than 9 is looked at. In Common Lisp a number past 9 has no digit and
+`digit-char` gives NIL: here that is NIL where a character is used, and
+the program stops. It stops wherever the `digit-char` is written, tested
+or not: `(if (digit-char n) ...)` is no way to ask whether `n` is a
+digit, and `(< n 10)` is.
+
+**Decided.** A string is a type of its own, `string`, and not an array
+with its length in its type: an array of four elements and one of nine
+are of two types, and a function that takes a string is to take one of
+any length. A string is written in the program and is the address of
+its bytes in the ROM: a byte that says how long it is, then the numbers
+of its characters. So a string has 255 characters at most. One that is
+written twice is in the ROM once. A string is in the ROM, and its
+characters are numbered, wherever in the program it is written: in a
+function that is never called too, as a sprite that is never drawn is.
+
+- **Nothing owns a string.** It is never freed and never changed, so it
+  is copied freely: into a variable, a field, a list, a closure. The
+  checker of ownership has nothing to say of one.
+- **`(length s)`** reads the byte that says how long it is. `length`
+  of a list is another function, and which of the two a call is, is
+  settled where the call is written, by what its argument is known to
+  be there: so a parameter that is a string has to say so, with
+  `(declare (type string s))`, before `length` is asked of it. It is a
+  number of 8 bits, as anything known to be a byte is, where `length`
+  of a list is of whatever size it is used at: so `(+ 1000 (length s))`
+  is refused, as past its type.
+- **`(char s i)`**, or `schar`, is the character numbered `i`. A number
+  that is not less than the length stops the program, as an index
+  outside its array does.
+- **A string is never changed.** `(setf (char s i) ...)` is refused.
+- **Two strings are not compared yet.** `string=` is not built. `eq` of
+  two strings is refused: a string written twice is kept once, so two
+  that Common Lisp may keep apart would be one here. Whether there is a
+  string at all is asked as of anything that may be NIL, with
+  `(if s ...)` or `(null s)`.
+- **Where there is no string there is NIL**, the pointer of nought, as
+  for a structure, so `(or null string)` is the type `string`: the
+  first of an empty list of strings is NIL, and a variable that holds a
+  string can be given NIL. NIL is false and a string is true.
+  `(length nil)` is 0, as in Common Lisp, and `char` of NIL stops the
+  program.
+
+A character has no NIL: a variable that holds one holds a character. So
+the first of an empty list of characters is treated as that of a list of
+numbers of 16 bits is: tested, as in `(if (car letters) ...)`, it is
+false, and anywhere else the program stops there. See "The first of an
+empty list".
 
 #### Fonts and text
 
@@ -824,40 +896,65 @@ sprites. It is not tied to ASCII or to any other numbering.
 (deffont small (:advance 5)
   (#\A letter-a)
   (#\B letter-b)
-  (#\Space blank))
+  (#\Space nil))
 
 (draw-string small "ABBA" 10 4)
 ```
 
-- **The compiler numbers the characters itself**, from nought, in one
-  numbering for the whole program, so that a string can be drawn in any of
-  the program's fonts.
+- **The compiler numbers the characters itself**, in one numbering for the
+  whole program, so that a string can be drawn in any of the program's
+  fonts. See "Characters and strings".
 - **A string written in the program** is turned into those numbers when the
   program is compiled, and is kept in the ROM as bytes of them.
 - **A font, as the program runs, is a table from those numbers to sprites.**
-  It holds only the characters the program gave it, so no room goes on
-  letters that are never drawn.
-- **`draw-string`** takes a font, a string and a position, and draws the
-  sprite for each byte of the string, moving across after each.
+- **A character of a font is given a sprite, or NIL** for one that is only
+  room, as a space is: nothing is drawn for it, and what comes after it
+  is as far across as if something had been.
+- **`(draw-string font string x y)`** draws the sprite for each character
+  of the string, moving across after each. It gives whether anything
+  that was lit was drawn over, as `draw` does. NIL where a string is
+  wanted draws nothing.
+- **`(draw-character font character x y)`** draws one character, and
+  gives the same. With `digit-char` it draws a number that is worked
+  out as the program runs, digit by digit.
 - **How far across** is given once for the font, as `:advance`, and is the
-  same for every character of it.
-- **A character that a font has no sprite for** is refused when the program
-  is compiled, wherever the string and the font are both known then. Where
-  they aren't, nothing is drawn for it and the place is left empty.
+  same for every character of it. Left out, it is the width of a sprite:
+  8, or 16 for the large kind.
+- **A character that a font does not have** is refused when the program
+  is compiled, with `missing-character`, wherever the string, or the
+  character, and the font are both known then. Where they aren't, nothing
+  is drawn for it and the place is left empty.
 - **The sprites of one font are all of one kind**, as for any array of
-  sprites.
+  sprites, and each is defined before the font is.
 - **The digits are numbered 0 to 9**, so that a digit worked out as the
-  program runs, as `store-decimal` gives, is already its character.
+  program runs is already its character: `digit-char` gives it.
+
+**Decided.** The kind of a font's sprites is part of its type, as the
+kind of a sprite is of the sprite's: `(font 5)` is a font of sprites of
+five rows, and `(font 5 2)` one of sprites of two planes. `deffont` gives
+a font its type, and the types of variables and parameters are worked
+out from there. How far across a font goes is not part of its type: it
+is in the font's table, so that a variable can hold one font or another
+of the same kind.
+
+**Decided.** One routine draws every string of every font of one number
+of rows, and another every single character: the number of rows is in
+the instruction that draws, so a font of another number has a routine of
+its own. A program has only the routines of the fonts it draws in.
 
 XO-Lisp comes with no font of letters. Each program defines the one it
-wants.
+wants. `examples/text.lisp` has one of letters three pixels wide and five
+high, to copy from.
 
 How a font is laid out in the ROM is the compiler's business and no part of
-the language: a program can't tell. There are two ways, and the compiler can
-take whichever is smaller for each font. One is a table of the addresses of
-the sprites, two bytes for a character, which lets fonts share a sprite. The
-other is the sprites themselves laid end to end in the order of their
-numbers, with no table, where a character is found by multiplying.
+the language: a program can't tell. There are two ways. One is a table of
+the addresses of the sprites, two bytes for a character, which lets fonts
+share a sprite. The other is the sprites themselves laid end to end in the
+order of their numbers, with no table, where a character is found by
+multiplying. The compiler makes the first: a byte that says how far across
+each character goes, the greatest number the font has a character for, and
+then two bytes for each number up to that one, which are nought where the
+font has no sprite for it.
 
 #### Sprites
 
@@ -1852,8 +1949,8 @@ stack of return addresses can't overflow: see "Return addresses".
   size of the block that was wanted. The same routine is where a program
   stops for any other reason the language gives: see "An index outside
   its array". Why is left in `VB` and the number in `VD` and `VE`, for the
-  emulator and for a test to read. A 2 is an index outside its array and
-  a 3 a division by nought.
+  emulator and for a test to read. A 2 is an index outside its array or
+  its string, and a 3 a division by nought.
 
 ### An index outside its array
 
@@ -1871,6 +1968,13 @@ written.
   out, and the compiler can't always see that.
 - **Nor is one of a type that can't pass the end**: a number of 8 bits
   into an array of 256 elements or more.
+- **An index is a number that has no sign.** One of a type that has a
+  sign is refused, whatever it holds as the program runs: read as a
+  number with no sign, one less than nought could be inside the array.
+  The same is so of the number `char` reads a string at, and of the one
+  `digit-char` makes a digit of. An index less than nought that is
+  written out is not refused, and stops the program where it is come
+  to, as any other outside the array does.
 - **Any other index costs a comparison and a jump** each time it is used: four
   or five instructions for an index of 8 bits, and from six to twelve
   for one of 16. Leaving the check out where the
@@ -2013,6 +2117,8 @@ memory are what the compiler makes of ordinary code.
 | `(draw-pixel x y)` | whether the pixel was lit | as `draw` |
 | `(draw-digit n x y)` | the same | `PLANE` if need be, `LD F`, `DRW` |
 | `(draw-big-digit n x y)` | the same | `PLANE` if need be, `LD HF`, `DRW` |
+| `(draw-string font string x y)` | whether anything it drew hit something lit | `PLANE` if need be, a call of the font's routine |
+| `(draw-character font character x y)` | the same | the same |
 | `(high-resolution)` | | `HIGH` |
 | `(low-resolution)` | | `LOW` |
 | `(scroll-down n)` `(scroll-up n)` | | `PLANE` if need be, `SCD`, `SCU` |
@@ -2041,6 +2147,8 @@ function selects the planes it needs with `PLANE` before it acts:
   planes; `draw-on` the planes it is given;
 - `draw-digit` and `draw-big-digit` the first plane, since the machine's
   fonts have one drawing for each digit;
+- `draw-string` and `draw-character` the first plane, or both for a font
+  of sprites of two planes, once all they are given is worked out;
 - `clear-screen` and the scrolls both planes, since they are meant to act on
   the whole picture.
 
@@ -2234,9 +2342,9 @@ compiler:
 | `recursion` | a function could be entered while it waits | the loop of calls, the call that waits, and why |
 | `calls-too-deep` | the longest chain of calls is more than the machine holds | the chain |
 | `not-constant` | a number that goes into an instruction is not known when compiled | the form |
-| `too-many` | a limit of the design is passed: arguments to a function whose value is taken, functions of one type, sprites in a font | the limit, and the count |
+| `too-many` | a limit of the design is passed: arguments to a function whose value is taken, functions of one type, characters in a program, characters in a string | the limit, and the count |
 | `too-big` | the program, or a group kept together, doesn't fit | the sizes |
-| `missing-character` | a string has a character its font lacks | the character, the font |
+| `missing-character` | a string or a character is drawn in a font that lacks the character | |
 
 Mistakes inside an `asm` form are found by the assembler, whose own
 condition is not one of these. It is wrapped in one that is,
@@ -2423,6 +2531,7 @@ test is adding a line:
 - `examples/snake.lisp`, a game written in it.
 - `examples/swarm.lisp`, another, whose bugs and shots are structures in
   lists on the heap.
+- `examples/text.lisp`, a font of letters and strings drawn in it.
 
 ### What the compiler does
 
@@ -2465,6 +2574,13 @@ test is adding a line:
 - `asm`, and the machine functions written with it: the screen, the keys,
   the timers, `buzz`, `random` and `exit`.
 - `defsprite`, with the kind of a sprite in its type.
+- **Characters and strings.** `#\A` and `"ABBA"` written in a program;
+  the types `character` and `string`; `char=`, `char/=`, `digit-char`,
+  `char`, `schar` and `length` of a string. A string is in the ROM, with
+  its length before it, and is NIL where there is none.
+- **Fonts and text**: `deffont`, with the kind of its sprites in a
+  font's type, `draw-string` and `draw-character`, and the refusal
+  `missing-character`. `examples/text.lisp` uses them.
 - **Every definition's mistakes in one go**: `xo-lisp:check-program` gives
   them all back, one mistake stopping one definition.
 - **Where the code was made from.** As code is made, the form it is made
@@ -2504,7 +2620,8 @@ test is adding a line:
 - **The rest of closures.** Each of these is refused, and the message
   says so:
   - A closure that captures a list, a structure, an array or a function:
-    the second step. Numbers, booleans and sprites are captured.
+    the second step. Numbers, booleans, characters, strings, sprites
+    and fonts are captured.
   - A plain function, `#'name` or a `lambda` that captures nothing, in a
     place that a closure can come to: the third step. It is found once the
     types of the whole program are worked out, so it is refused wherever
@@ -2534,8 +2651,13 @@ test is adding a line:
   earlier definition that only shows once a later one is written is reported
   at the later one, and names the earlier definition and its file, but not
   the line.
-- **Strings, fonts and text; sounds made with `defsound`; `store-decimal`,
-  `save-flags` and `load-flags`.**
+- **Text that is made as the program runs.** A string is only what is
+  written in the program: there is no array of characters, nothing puts
+  two strings together, and `string=` and the ordering of characters,
+  `char<` and the rest, are not built. A number is drawn digit by digit,
+  with `digit-char` and `draw-character`.
+- **Sounds made with `defsound`; `store-decimal`, `save-flags` and
+  `load-flags`.**
 - **Structures stored in an array**, and arrays of anything but numbers.
 - **A type that can own itself**, such as a tree: it is refused.
 - **Division of numbers with a sign.**
@@ -2618,6 +2740,38 @@ place:
   called did not see, and that gave another answer. What comes with the
   language has variables of its own, and is not held to this. What would
   lift it is on the roadmap, under "A global variable that is bound".
+- `length` of a string that is not known to be one where the call is
+  written: a parameter with no type declared, which is found to be a
+  string only from what the function is called with; what a function
+  that is defined later gives; a variable that is NIL so far; `#'length`
+  given to a function that calls it with a string. It is
+  taken for `length` of a list, and refused when the string comes to
+  it. What lifts it is `length` settled once the types of the whole
+  program are known. Until then, `(declare (type string s))` where it
+  is named, or `(length (the string ...))`.
+- `eq` of a string and itself, as of one variable twice. What lifts it
+  is `string=`.
+- `aref` of a string. `char` reads the same character.
+- An index of a type that has a sign, though it holds no number less
+  than nought when it is used: into an array, into a string, or for
+  `digit-char`. What lifts it is a check as the program runs that the
+  number is not less than nought.
+- A character or NIL as what a form gives, as `(when found #\a)` is:
+  only a number of 8 bits or NIL is held so far.
+- A `defconstant` of a string or a character: a constant is a number so
+  far, and a `defvar` or a `defparameter` holds either.
+- `consp` of what is known to be no list, such as a string or a number:
+  it is false in Common Lisp whatever it is given, and here it is asked
+  of a list only, as `endp` is.
+- A character put in a variable from the first of an empty list, and
+  only tested there: Common Lisp has NIL in the variable and goes on,
+  and here the program stops where the variable is given it. What lifts
+  it is a character or NIL in a variable, as a number of 8 bits or NIL
+  is held.
+- `digit-char` of a number past 9 that is only tested, or not used:
+  Common Lisp has NIL and goes on, and here the program stops at the
+  `digit-char`. What lifts it is a character or NIL as what a form
+  gives.
 - A `case` with a key that is not a whole number: a symbol, a keyword,
   a character, or anything else that can be written. In Common Lisp the
   keys are what is written, not worked out, so such a clause is for that
@@ -2644,6 +2798,11 @@ what `pop` and `nth` give past the end: see "The first of an empty list".
 
 These were settled in the building, and none has been agreed:
 
+- **`draw-character`**, which the design does not have. With no text
+  made as the program runs, it is how a number is drawn.
+- **A character of a font can be NIL**, for room with no sprite, and
+  **`:advance` can be left out**.
+- **A string can be NIL**, as a structure can, and is not an array.
 - **A constant in the ROM is told from the heap as the program runs**, by
   comparing the pointer with where the heap begins, where the design says
   the compiler knows. It lets a quoted list go wherever a list goes, and

@@ -66,6 +66,40 @@ register."
              (no (second one) "every register from V0 to this one"))))
     instruction))
 
+;;; The number of a character is the compiler's own, and no program is to
+;;; come by it: so an ASM takes no character, nor a string or a font, in
+;;; whose bytes the numbers are.
+(defun no-number-type-p (type)
+  "Whether TYPE is of what an ASM is not to have: a character, a string
+or a font."
+  (let ((type (prune type)))
+    (or (member type '(:character :string))
+        (and (consp type) (eq (first type) :font)))))
+
+(defun refuse-asm-type (form what type about)
+  "Refuse FORM, an ASM that has WHAT, a name or a form, which is of TYPE
+and is about ABOUT."
+  (let ((type (prune type)))
+    (refuse 'type-mismatch form
+            "~S is a ~A here, and an ASM takes what is a number, or a ~
+             sprite to point at. ~:[Draw in a font with DRAW-STRING and ~
+             DRAW-CHARACTER, and read a string with CHAR and LENGTH.~;The ~
+             compiler numbers the characters of a program itself, so a ~
+             character is no number: compare it with CHAR=, and make one ~
+             of a digit with DIGIT-CHAR.~]"
+            what (if (consp type) "font" (type-words type))
+            (eq type :character)
+            :found type :about about)))
+
+(defun asm-node (thing form)
+  "The node of THING, a form written in FORM, an ASM, where an instruction
+takes a number or an address."
+  (let ((node (convert thing)))
+    (when (no-number-type-p (node-type node))
+      (refuse-asm-type form thing (node-type node)
+                       (and (symbolp thing) thing)))
+    node))
+
 (defun asm-register-p (symbol)
   (and (chip8:register-number symbol) t))
 
@@ -104,12 +138,12 @@ register."
                              (list :var var)))
                           ((apply #'named-p thing *asm-words*) thing)
                           ((known (program-constants *program*) thing)
-                           (list :node (convert thing)))
+                           (list :node (asm-node thing form)))
                           (t thing)))
                    ((and (consp thing) (named-p (first thing) "LONG"))
                     (list (first thing)
                           (or (cdr (assoc (second thing) labels)) (second thing))))
-                   (t (list :node (convert thing))))))
+                   (t (list :node (asm-node thing form))))))
       (make-assembly
        :form form
        :forms (loop for item in (rest form)

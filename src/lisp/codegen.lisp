@@ -796,10 +796,10 @@ Otherwise go on."
 
 (defun gen-test-value (node label sense)
   (let ((type (resolve (node-type node))))
-    (cond ((integer-type-p type)
-           ;; A number is never NIL. What may be the first of a list is
-           ;; worked out, and not only run: if the list is empty there is
-           ;; no number, and the program stops there.
+    (cond ((never-nil-type-p type)
+           ;; A number is never NIL, nor is a character. What may be the
+           ;; first of a list is worked out, and not only run: if the
+           ;; list is empty there is neither, and the program stops there.
            (if (may-end-in-empty-read-p node)
                (gen node)
                (gen-effect node))
@@ -1349,14 +1349,36 @@ makes the code that jumps on it."
   (">"  #'>  (ordering-tester 'subn 0 "%GREATER16" 1))
   ("<=" #'<= (ordering-tester 'subn 1 "%GREATER16" 0)))
 
+;;; Whether two strings are one string is not asked. Of two that are
+;;; written the same, Common Lisp does not say: it may keep them apart or
+;;; as one. Here they are always one, since a string that is written twice
+;;; is in the ROM once, so a program that asked could give another answer
+;;; there. That is looked at where the type of the call is worked out, and
+;;; again where its code is made, since a type may be found only after the
+;;; first.
+(defun check-eq (node)
+  "Refuse NODE, an EQ, if it is known now to be of strings."
+  (when (eq :string (prune (node-type (first (primitive-arguments node)))))
+    (refuse 'not-built (node-form node)
+            "EQ asks whether two strings are one string, and a string that ~
+             is written twice in a program is kept once here: two that ~
+             Common Lisp may keep apart would be the same. Comparing ~
+             strings, with STRING=, is not built yet.")))
+
 (define-primitive "EQ" (2)
   :typer (lambda (node)
            (destructuring-bind (a b) (primitive-arguments node)
              (unify (node-type a) (node-type b) (node-form node))
+             (check-eq node)
              (setf (node-type node) :boolean)))
   :folder (truth-folder #'eql)
-  :generator #'gen-boolean
-  :tester (equality-tester)
+  :generator (lambda (node)
+               (check-eq node)
+               (gen-boolean node))
+  :tester (let ((tester (equality-tester)))
+            (lambda (node label sense)
+              (check-eq node)
+              (funcall tester node label sense)))
   :pure-p t)
 
 (define-primitive "NOT" (1)

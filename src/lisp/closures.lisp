@@ -311,17 +311,18 @@ has turned out wide: it was put where a closure can be."
              captures something, or wait for that step.")))
 
 (defun check-capture-types (closure)
-  "Refuse CLOSURE if it captures anything but numbers."
+  "Refuse CLOSURE if it captures anything but what is copied: a number, a
+character, a string, a sprite or a font."
   (dolist (captured (closure-captures closure))
     (let* ((var (captured-var captured))
            (type (prune (var-type var))))
-      (when (and (consp type) (not (eq (first type) :sprite)))
+      (when (and (consp type) (not (member (first type) '(:sprite :font))))
         (refuse 'not-built (closure-form closure)
                 "~A is ~A, and this LAMBDA, which is kept, uses it. A closure ~
-                 captures only numbers so far, which it copies: capturing a ~
-                 pointer comes later, and so does capturing a function. Take ~
-                 what the LAMBDA needs of ~A as a number first, and use that ~
-                 in it."
+                 captures only what it copies so far, such as a number or ~
+                 a string: capturing a pointer to the heap comes later, ~
+                 and so does capturing a function. Take what the LAMBDA ~
+                 needs of ~A as a number first, and use that in it."
                 (var-name var) (type-words type) (var-name var)
                 :about (var-name var))))))
 

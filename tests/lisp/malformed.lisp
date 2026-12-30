@@ -258,7 +258,8 @@ an argument DEEP calls of LOGAND deep, and a MAIN that calls the last."
   (let ((tried '("%FIELD" "%SET-FIELD" "%MAKE-STRUCT" "%FIRST" "%POP" "%SET-CAR"
                  "%SET-CDR" "%SET-AREF" "%MAKE-ARRAY" "%MASK" "%PLANE"
                  "%ALL-PLANES" "%NUMBER" "%VALUE" "%THE" "%FLOW" "%CLOSURE"
-                 "%CAPTURED" "%SET-CAPTURED" "%CLOSURE-NUMBER" "%LEFT-OUT"))
+                 "%CAPTURED" "%SET-CAPTURED" "%CLOSURE-NUMBER" "%LEFT-OUT"
+                 "%STRING-LENGTH" "%DRAW-STRING" "%DRAW-CHARACTER"))
         (missed '()))
     (dolist (table (list xo-lisp::*specials* xo-lisp::*primitives*))
       (maphash (lambda (name value)
@@ -323,6 +324,19 @@ an argument DEEP calls of LOGAND deep, and a MAIN that calls the last."
   ("%MASK, as the compiler writes it, written by the program"
    ((defstruct s (f 0 :type (unsigned-byte 8)))
     (defun main () (%mask 5)))
+   xo-lisp:unknown-function nil "can't be written in a program")
+  ("%STRING-LENGTH, as the compiler writes it, written by the program"
+   (%string-length "abc")
+   xo-lisp:unknown-function nil "can't be written in a program")
+  ("%DRAW-STRING, as the compiler writes it, written by the program"
+   ((defsprite dot "#.......")
+    (deffont small () (#\A dot))
+    (defun main () (if (%draw-string small "A" 0 0) 1 0)))
+   xo-lisp:unknown-function nil "can't be written in a program")
+  ("%DRAW-CHARACTER, as the compiler writes it, written by the program"
+   ((defsprite dot "#.......")
+    (deffont small () (#\A dot))
+    (defun main () (if (%draw-character small #\A 0 0) 1 0)))
    xo-lisp:unknown-function nil "can't be written in a program")
   ("%PLANE, as the compiler writes it, written by the program"
    ((defstruct s (f 0 :type (unsigned-byte 8)))
