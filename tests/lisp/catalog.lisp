@@ -1730,8 +1730,43 @@
   ("a string asked whether it is itself"
    (let ((s "ab")) (if (eq s s) 1 0))
    :refused xo-lisp:not-built
+   :decided "EQ of two strings is refused whatever they are, since of two that are written the same Common Lisp does not say whether they are one, and here they always are. STRING= compares what is in them."
+   :lisp-gives 1)
+  ("two strings that have the same characters"
+   (let ((a "abc") (b "abc")) (if (string= a b) 1 0))
+   :gives 1)
+  ("two strings as long as each other, with another character"
+   (let ((a "abc") (b "abd")) (if (string= a b) 1 0))
+   :gives 0)
+  ("a string and one that begins as it does"
+   (let ((a "abc") (b "abcd")) (if (string= a b) 1 0))
+   :gives 0)
+  ("two strings with nothing in them"
+   (let ((a "") (b "")) (if (string= a b) 1 0))
+   :gives 1)
+  ("a string compared with itself"
+   (let ((s "ab")) (if (string= s s) 1 0))
+   :gives 1)
+  ("NIL, where a string is held, compared with a string"
+   (let ((s "abc")) (setq s nil) (if (string= s "abc") 1 0))
+   :stops "There is no string there to compare."
+   :lisp-gives 0
+   :lifts "Nothing that is meant to be built: Common Lisp compares NIL as the name it has, a string of three characters.")
+  ("NIL, where a string is held, compared with its own name"
+   (let ((s "abc")) (setq s nil) (if (string= s "NIL") 1 0))
+   :stops "There is no string there to compare, and NIL is not taken for its name."
+   :lisp-gives 1
+   :lifts "Nothing that is meant to be built: Common Lisp compares NIL as the name it has, a string of three characters.")
+  ("a string compared with a character"
+   (if (string= "a" #\a) 1 0)
+   :refused xo-lisp:type-mismatch
    :right 1
-   :lifts "STRING=, which compares what two strings have in them. EQ of two strings is refused whatever they are, since of two that are written the same Common Lisp does not say whether they are one, and here they always are.")
+   :lifts "STRING= of a character, taken as Common Lisp takes it, for a string of that one character.")
+  ("a part of a string compared with a part of another"
+   (if (string= "abc" "abd" :end1 2 :end2 2) 1 0)
+   :refused xo-lisp:malformed-form
+   :right 1
+   :lifts "STRING= with :START1, :END1, :START2 and :END2.")
   ("a digit made of a number past nine, and only tested"
    (let ((n 12)) (if (digit-char n) 1 0))
    :stops "DIGIT-CHAR gives a character and not a character or NIL, so the program stops there, tested or not."

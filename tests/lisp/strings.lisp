@@ -631,7 +631,7 @@
    xo-lisp:type-mismatch nil "A character or NIL is not held yet")
   ("whether two strings are one string"
    (if (eq "ab" "ab") 1 0)
-   xo-lisp:not-built nil "kept once")
+   xo-lisp:not-built nil "STRING= asks whether two strings have the same")
   ("whether two strings are one, found to be strings only later, as a test"
    ((defun same (a b) (if (eq a b) 1 0))
     (defun main () (same "ab" "ab")))
@@ -1116,3 +1116,145 @@
                               (if (char= (char *s* *i*) #\q)
                                   (length *s*)
                                   0)))))))
+
+;;; --- Two strings compared -----------------------------------------------
+
+(define-run-tests
+  ("two strings written the same have the same characters"
+   (if (string= "abc" "abc") 1 0)
+   1)
+  ("two strings written with another character have not"
+   (if (string= "abc" "abx") 1 0)
+   0)
+  ("strings compared where neither is known: the same, another last character, a shorter one, two with nothing in them, one with nothing in it, and another first character"
+   ((defun same (a b) (declare (type string a b)) (if (string= a b) 1 0))
+    (defun main ()
+      (+ (same "abc" "abc")
+         (* 2 (same "abc" "abd"))
+         (* 4 (same "ab" "abc"))
+         (* 8 (same "" ""))
+         (* 16 (same "" "a"))
+         (* 32 (same "xbc" "abc")))))
+   9)
+  ("a string that begins as a longer one does is not the same as it, either way round"
+   ((defun same (a b) (declare (type string a b)) (if (string= a b) 1 0))
+    (defun main () (+ (same "abcd" "abc") (same "abc" "abcd"))))
+   0)
+  ("two strings in global variables, compared"
+   ((defvar *a* "hello")
+    (defvar *b* "hell")
+    (defvar *c* "hello")
+    (defun main ()
+      (+ (if (string= *a* *b*) 1 0) (if (string= *a* *c*) 2 0))))
+   2)
+  ("a string compared with itself"
+   (let ((s "ab")) (if (string= s s) 1 0))
+   1)
+  ("the strings of a list, each compared with one"
+   (let ((names (list "up" "down" "up" "left")) (count 0))
+     (dolist (name names) (when (string= name "up") (incf count)))
+     count)
+   2)
+  ("whether two strings are the same, held in a variable"
+   (let ((s "abc")) (let ((same (string= s "abc"))) (if same 7 8)))
+   7)
+  ("whether two strings are the same, as what a function gives"
+   ((defun same (a b) (string= a b))
+    (defun main () (+ (if (same "q" "q") 1 0) (if (same "q" "r") 2 0))))
+   1)
+  ("strings found to be strings only by being compared"
+   ((defun same (a b) (if (string= a b) 1 0))
+    (defun main () (same "ab" "ab")))
+   1)
+  ("what is compared is worked out once, the first before the second"
+   (let ((n 1))
+     (if (string= (progn (incf n) "a") (progn (setq n (* n 2)) "a")) n 0))
+   4)
+  ("the variables of a function are as they were after two strings are compared"
+   (let ((a 1) (b 2) (c 3) (d 4) (e 5) (f 6) (g 7) (s "abcd") (u "abce"))
+     (if (string= s u) 0 (+ a b c d e f g)))
+   28)
+  ("and so are what a function is given"
+   ((defun sum (a b c d e s u)
+      (declare (type string s u))
+      (let ((same (string= s u)))
+        (+ a b c d e (if same 100 0))))
+    (defun main () (sum 1 2 3 4 5 "abcd" "abcd")))
+   115)
+  ("strings compared that a function keeps in memory, past its registers"
+   ((defun sum (a b c d e f g h i j k s u)
+      (declare (type string s u))
+      (+ a b c d e f g h i j k (if (string= s u) 100 0)))
+    (defun main () (sum 1 2 3 4 5 6 7 8 9 10 11 "abcd" "abcd")))
+   166)
+  ("the function that compares two strings, called as a value"
+   (if (funcall #'string= "a" "a") 1 0)
+   1))
+
+(define-test "two of the longest strings that differ in the last character alone"
+  (let ((a (concatenate 'string (make-string 254 :initial-element #\z) "q"))
+        (b (concatenate 'string (make-string 254 :initial-element #\z) "r")))
+    (eql 2 (run-program
+            `((defun same (a b)
+                (declare (type string a b))
+                (if (string= a b) 1 0))
+              (defvar *copy* ,a)
+              (defun main ()
+                (+ (same ,a ,b) (* 2 (same ,a *copy*)))))))))
+
+(define-test "a string compared with NIL, where a string was wanted, stops the program"
+  (handler-case
+      (progn (run-program
+              (as-program '(let ((names (list "a")))
+                            (pop names)
+                            (if (string= "a" (car names)) 1 0))))
+             (values nil "It did not stop."))
+    (nil-as-number () t)))
+
+(define-test "and so does NIL compared with a string"
+  (handler-case
+      (progn (run-program
+              (as-program '(let ((names (list "a")))
+                            (pop names)
+                            (if (string= (car names) "a") 1 0))))
+             (values nil "It did not stop."))
+    (nil-as-number () t)))
+
+(define-test "and NIL compared with NIL, where both were to be strings"
+  (handler-case
+      (progn (run-program
+              (as-program '(let ((names (list "a")))
+                            (pop names)
+                            (if (string= (car names) (car names)) 1 0))))
+             (values nil "It did not stop."))
+    (nil-as-number () t)))
+
+(define-checks "what comparing two strings takes in the ROM"
+  (flet ((routine-p (program)
+           (find "%STRING=" (xo-lisp:compiled-labels
+                             (xo-lisp:compile-program (as-program program)
+                                                      :main "MAIN"))
+                 :key (lambda (label)
+                        (symbol-name (if (consp label) (car label) label)))
+                 :test #'string=)))
+    (check "two strings that are known as the program is compiled are compared then"
+           (not (routine-p '(if (string= "abc" "abd") 1 0))))
+    (check "two that are not are compared by a routine"
+           (routine-p '((defun same (a b) (if (string= a b) 1 0))
+                        (defun main () (same "ab" "ab")))))
+    (check "a program that compares no strings has no routine for it"
+           (not (routine-p '(length "abc"))))))
+
+(define-refusal-tests
+  ("a string compared with a character"
+   (if (string= "a" #\a) 1 0)
+   xo-lisp:type-mismatch nil "string is wanted")
+  ("a string compared with a number"
+   (let ((s "a")) (if (string= s 3) 1 0))
+   xo-lisp:type-mismatch nil "string is wanted")
+  ("a part of a string compared with a part of another"
+   (if (string= "abc" "abd" :end1 2 :end2 2) 1 0)
+   xo-lisp:malformed-form nil "STRING= takes 2 arguments")
+  ("a string compared with nothing"
+   (let ((s "a")) (if (string= s) 1 0))
+   xo-lisp:malformed-form nil "STRING= takes 2 arguments"))

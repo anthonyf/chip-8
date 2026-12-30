@@ -258,7 +258,7 @@ another run going on in this Lisp doesn't change them."
 (define-condition nothing-there (stopped) ()
   (:report "The program stopped at the first of an empty list, where a number or a character was wanted or one was to be written."))
 (define-condition nil-as-number (stopped) ()
-  (:report "The program stopped at NIL, where a number or a character was used."))
+  (:report "The program stopped at NIL, where a number or a character was used or a string was compared."))
 (define-condition no-structure (stopped) ()
   (:report "The program stopped at NIL, where a field of a structure was read or written."))
 (define-condition number-too-big (stopped) ()
