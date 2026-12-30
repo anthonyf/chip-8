@@ -21,13 +21,14 @@ The same code runs in a desktop window and in a browser.
 
 ## Setup
 
-You need [SBCL](https://www.sbcl.org). The desktop window also needs
-[ocicl](https://github.com/ocicl/ocicl) (run `ocicl setup` once), GLFW and
-OpenAL.
+You need [SBCL](https://www.sbcl.org) and
+[ocicl](https://github.com/ocicl/ocicl) (run `ocicl setup` once). The
+desktop window also needs GLFW and OpenAL.
 
 The window, input and sound come from
-[lumen](https://github.com/anthonyf/lumen). Clone it next to this
-directory as `../lumen`, or set `LUMEN` to its path. The machine, the
+[lumen](https://github.com/anthonyf/lumen), which ocicl fetches with the
+other libraries, at the commit `ocicl.csv` names. To use a checkout of
+your own instead, set `LUMEN` to its path. The machine, the
 assembler and the XO-Lisp compiler don't use it.
 
 ## Run

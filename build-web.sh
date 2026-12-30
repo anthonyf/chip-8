@@ -2,7 +2,8 @@
 # Build the browser emulator and its pages into a directory (default:
 # build/web). A relative directory is taken from this one.
 # CLYSM is a checkout of https://github.com/cxxxr/clysm (default: ../clysm).
-# LUMEN is a checkout of https://github.com/anthonyf/lumen (default: ../lumen).
+# LUMEN is a checkout of https://github.com/anthonyf/lumen (default: the one
+# that ocicl fetches, at the commit ocicl.csv names).
 set -e
 cd "$(dirname "$0")"
 CLYSM=${CLYSM:-../clysm}
@@ -10,12 +11,7 @@ if [ ! -x "$CLYSM/bin/clysm" ]; then
   echo "No Clysm at $CLYSM. Set CLYSM to your checkout of it." >&2
   exit 1
 fi
-LUMEN=${LUMEN:-../lumen}
-if [ ! -f "$LUMEN/lumen.asd" ]; then
-  echo "No lumen at $LUMEN. Set LUMEN to your checkout of it." >&2
-  exit 1
-fi
-LUMEN=$(cd "$LUMEN" && pwd)             # Clysm needs the whole path
+LUMEN=$(tools/lumen.sh)                 # Clysm needs the whole path
 out=${1:-build/web}
 mkdir -p "$out/host/web" "$out/roms"
 out=$(cd "$out" && pwd)
