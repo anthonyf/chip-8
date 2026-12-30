@@ -1362,8 +1362,8 @@ makes the code that jumps on it."
     (refuse 'not-built (node-form node)
             "EQ asks whether two strings are one string, and a string that ~
              is written twice in a program is kept once here: two that ~
-             Common Lisp may keep apart would be the same. Comparing ~
-             strings, with STRING=, is not built yet.")))
+             Common Lisp may keep apart would be the same. STRING= ~
+             asks whether two strings have the same characters.")))
 
 (define-primitive "EQ" (2)
   :typer (lambda (node)

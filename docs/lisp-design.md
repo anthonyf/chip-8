@@ -859,11 +859,17 @@ function that is never called too, as a sprite that is never drawn is.
   that is not less than the length stops the program, as an index
   outside its array does.
 - **A string is never changed.** `(setf (char s i) ...)` is refused.
-- **Two strings are not compared yet.** `string=` is not built. `eq` of
-  two strings is refused: a string written twice is kept once, so two
-  that Common Lisp may keep apart would be one here. Whether there is a
-  string at all is asked as of anything that may be NIL, with
-  `(if s ...)` or `(null s)`.
+- **`(string= a b)`** is true when the two strings are as long as each
+  other and have the same characters. It takes two strings and no more:
+  not a character or a symbol for a string of its name, as Common Lisp
+  does, nor `:start1` and the rest for a part of one. NIL where either
+  string was wanted stops the program, where Common Lisp would compare
+  the three characters of NIL's name. Two strings that are known as the
+  program is compiled are compared then.
+- **`eq` of two strings is refused**: a string written twice is kept
+  once, so two that Common Lisp may keep apart would be one here.
+  Whether there is a string at all is asked as of anything that may be
+  NIL, with `(if s ...)` or `(null s)`.
 - **Where there is no string there is NIL**, the pointer of nought, as
   for a structure, so `(or null string)` is the type `string`: the
   first of an empty list of strings is NIL, and a variable that holds a
@@ -2576,8 +2582,8 @@ test is adding a line:
 - `defsprite`, with the kind of a sprite in its type.
 - **Characters and strings.** `#\A` and `"ABBA"` written in a program;
   the types `character` and `string`; `char=`, `char/=`, `digit-char`,
-  `char`, `schar` and `length` of a string. A string is in the ROM, with
-  its length before it, and is NIL where there is none.
+  `char`, `schar`, `string=` and `length` of a string. A string is in
+  the ROM, with its length before it, and is NIL where there is none.
 - **Fonts and text**: `deffont`, with the kind of its sprites in a
   font's type, `draw-string` and `draw-character`, and the refusal
   `missing-character`. `examples/text.lisp` uses them.
@@ -2653,9 +2659,9 @@ test is adding a line:
   the line.
 - **Text that is made as the program runs.** A string is only what is
   written in the program: there is no array of characters, nothing puts
-  two strings together, and `string=` and the ordering of characters,
-  `char<` and the rest, are not built. A number is drawn digit by digit,
-  with `digit-char` and `draw-character`.
+  two strings together, and the ordering of characters and of strings,
+  `char<`, `string<` and the rest, is not built. A number is drawn digit
+  by digit, with `digit-char` and `draw-character`.
 - **Sounds made with `defsound`; `store-decimal`, `save-flags` and
   `load-flags`.**
 - **Structures stored in an array**, and arrays of anything but numbers.
@@ -2749,8 +2755,8 @@ place:
   it. What lifts it is `length` settled once the types of the whole
   program are known. Until then, `(declare (type string s))` where it
   is named, or `(length (the string ...))`.
-- `eq` of a string and itself, as of one variable twice. What lifts it
-  is `string=`.
+- `string=` of a character, or of a part of a string with `:start1`
+  and the rest.
 - `aref` of a string. `char` reads the same character.
 - An index of a type that has a sign, though it holds no number less
   than nought when it is used: into an array, into a string, or for

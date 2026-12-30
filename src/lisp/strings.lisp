@@ -210,6 +210,93 @@ program if the string has none there."
     :pure-p t
     :stops-p t))
 
+;;; Whether two strings have the same characters. It is true at once of a
+;;; string and itself, which two that are written the same are here. NIL
+;;; where a string is wanted stops the program: in Common Lisp NIL is
+;;; compared as the name it has, a string of three characters, and that is
+;;; not what a program that has no string there means.
+(define-routine "%STRING=" (:depth 2 :needs ("%POINT" "%POINT-DE" "%STOP"))
+  ;; V0 := 1 if the string at V0:V1 and the string at VD:VE are as long as
+  ;; each other and have the same characters, and 0 if not. V2:V3 is
+  ;; where the first is read, and V4 how many characters are left.
+  %string=
+  (ld vc v0)
+  (or vc v1)
+  (sne vc 0)
+  (jp %no-number)
+  (ld vc vd)
+  (or vc ve)
+  (sne vc 0)
+  (jp %no-number)
+  (se v0 vd)
+  (jp %string=-read)
+  (se v1 ve)
+  (jp %string=-read)
+  (ld v0 1)
+  (ret)
+  %string=-read
+  (ld i %string=-saved)
+  (save v2 v4)
+  (ld v2 v0)
+  (ld v3 v1)
+  (call %point)
+  (ld v0 [i])
+  (ld v4 v0)
+  (call %point-de)
+  (ld v0 [i])
+  (se v0 v4)
+  (jp %string=-differ)
+  %string=-loop
+  ;; The 1 is the answer if none is left, and the step to the next if one
+  ;; is.
+  (ld v0 1)
+  (sne v4 0)
+  (jp %string=-done)
+  (add v3 v0)
+  (add v2 vf)
+  (add ve v0)
+  (add vd vf)
+  (ld v0 v2)
+  (ld v1 v3)
+  (call %point)
+  (ld v0 [i])
+  (ld vc v0)
+  (call %point-de)
+  (ld v0 [i])
+  (add v4 255)
+  (sne v0 vc)
+  (jp %string=-loop)
+  %string=-differ
+  (ld v0 0)
+  %string=-done
+  (ld i %string=-saved)
+  (load v2 v4)
+  (ret)
+  %string=-saved
+  (bytes 0 0 0))
+
+(define-primitive "STRING=" (2)
+  :typer (lambda (node)
+           (dolist (argument (primitive-arguments node))
+             (unify :string (node-type argument) (node-form argument)))
+           (setf (node-type node) :boolean))
+  :teller (lambda (node)
+            (destructuring-bind (a b)
+                (mapcar #'known-string (primitive-arguments node))
+              (if (and a b)
+                  (values (if (string= a b) 1 0) t)
+                  (values nil nil))))
+  :generator (lambda (node)
+               (destructuring-bind (a b) (primitive-arguments node)
+                 (gen b)
+                 (emit 'ld (v +vd+) (v 0))
+                 (emit 'ld (v +ve+) (v 1))
+                 (gen a)
+                 (call-routine "%STRING=")))
+  :hold-all-p t
+  :pure-p t
+  :stops-p t)
+
 ;;; --- Fonts --------------------------------------------------------------
 
 (defun font-sprite (name form)

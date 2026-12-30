@@ -177,7 +177,7 @@ back together. What is to be thought through:
   size, where only another of that size can use it.
 - **What a key can be.** Numbers of 8 and 16 bits to begin with, hashed with
   a shift and an exclusive-or. A string as a key waits for a way to hash
-  one, and to compare two.
+  one; two are compared with `string=`.
 - **What an array can hold.** Arrays hold only numbers today, so a table of
   pointers needs arrays of pointers first, or two arrays side by side.
 - **One definition for every type.** The list functions are inline so that
