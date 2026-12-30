@@ -449,8 +449,9 @@ purpose. They are here now, with every commit that touched `chip8/` there.
 - **How it reaches Lumen.** The machine, the assembler and the compiler
   (`chip8`, `chip8/lisp`) use nothing of Lumen. The window, the browser
   page and the gallery (`chip8/game`, `chip8/desktop`, `chip8/web`) are
-  built on it, from a checkout beside this one. The workflows fetch it at
-  a commit they name.
+  built on it. ocicl fetches it from its repository with the other
+  libraries, at the commit `ocicl.csv` names, and the workflows fetch it at
+  that commit too.
 - **The checks and the page.** Both run from this repository's workflows.
 
 ## Later

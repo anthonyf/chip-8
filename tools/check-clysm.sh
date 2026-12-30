@@ -6,7 +6,8 @@
 #     CLYSM=/path/to/clysm tools/check-clysm.sh
 #
 # CLYSM is a checkout of https://github.com/cxxxr/clysm (default: ../clysm).
-# LUMEN is a checkout of https://github.com/anthonyf/lumen (default: ../lumen).
+# LUMEN is a checkout of https://github.com/anthonyf/lumen (default: the one
+# that ocicl fetches, at the commit ocicl.csv names).
 set -e
 cd "$(dirname "$0")/.."
 CLYSM=${CLYSM:-../clysm}
@@ -14,12 +15,7 @@ if [ ! -x "$CLYSM/bin/clysm" ]; then
   echo "No Clysm at $CLYSM. Set CLYSM to your checkout of it." >&2
   exit 1
 fi
-LUMEN=${LUMEN:-../lumen}
-if [ ! -f "$LUMEN/lumen.asd" ]; then
-  echo "No lumen at $LUMEN. Set LUMEN to your checkout of it." >&2
-  exit 1
-fi
-LUMEN=$(cd "$LUMEN" && pwd)
+LUMEN=$(tools/lumen.sh)
 export LUMEN
 work=build/check-clysm
 mkdir -p "$work"

@@ -18,6 +18,7 @@ cl-opengl, ghcr.io/ocicl/cl-opengl@sha256:514a007da3ba3ac9d34e0d10b301dffcbd4bf9
 cl-opengl-examples, ghcr.io/ocicl/cl-opengl@sha256:514a007da3ba3ac9d34e0d10b301dffcbd4bf94fea992d075d7df705eb5ce7b3, cl-opengl-20260812-6a4b55d/cl-opengl-examples.asd
 documentation-utils, ghcr.io/ocicl/documentation-utils@sha256:b2a1b3f3bcd1a738af85ae2b0168d408c177661eab6d6bbebb254e394d983f54, documentation-utils-20230511-98630dd/documentation-utils.asd
 float-features, ghcr.io/ocicl/float-features@sha256:3e04ed2830412dd936a869a19a44dca2da061c16fc32ebd13ab4ca4ef9e52016, float-features-20261218-5ddbe56/float-features.asd
+lumen, git+https://github.com/anthonyf/lumen@a06674fa7044b1553fdf31c07a212cab06adbfa7#ref=a06674fa7044b1553fdf31c07a212cab06adbfa7, lumen-a06674f/lumen.asd
 multilang-documentation-utils, ghcr.io/ocicl/documentation-utils@sha256:b2a1b3f3bcd1a738af85ae2b0168d408c177661eab6d6bbebb254e394d983f54, documentation-utils-20230511-98630dd/multilang-documentation-utils.asd
 trivial-features, ghcr.io/ocicl/trivial-features@sha256:07af8ae71a4ff964deb7166cdf08b8cb41af229a29c9e92a4f4fbaf44956342c, trivial-features-20261223-a0cac25/trivial-features.asd
 trivial-features-tests, ghcr.io/ocicl/trivial-features@sha256:07af8ae71a4ff964deb7166cdf08b8cb41af229a29c9e92a4f4fbaf44956342c, trivial-features-20261223-a0cac25/trivial-features-tests.asd
