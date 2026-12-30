@@ -61,6 +61,8 @@ that is written with its own name does."
                   ;; in another package.
                   (list :struct spec))
                  ((named-p spec "BOOLEAN") :boolean)
+                 ((named-p spec "CHARACTER") :character)
+                 ((named-p spec "STRING" "SIMPLE-STRING") :string)
                  ((named-p spec "LIST") (list :list (make-tvar)))
                  ((known (program-structs *program*) spec)
                   (list :struct (struct-info-name
@@ -88,6 +90,8 @@ that is written with its own name does."
                                                      (named-p each "NULL")))
                                               (rest spec))
                                  form)))
+             ;; A string is NIL where there is none, whatever holds it.
+             (when (eq of :string) (return-from parse-type-2 :string))
              (when *within-type*
                (refuse 'not-built form
                        "~S: a number or NIL can be held by a variable, a ~
@@ -104,11 +108,13 @@ that is written with its own name does."
            (let ((size (if (consp (third spec)) (first (third spec)) (third spec))))
              (unless (typep size '(integer 1 65535)) (bad))
              (list :array (parse-type (second spec) form) size)))
-          ((named-p (first spec) "SPRITE")
+          ;; A sprite, or a font of sprites, of so many rows and planes.
+          ((named-p (first spec) "SPRITE" "FONT")
            (with-parts (rows &optional (planes 1)) ((rest spec) form)
              (unless (and (typep rows '(integer 1 16)) (member planes '(1 2)))
                (bad))
-             (list :sprite rows planes)))
+             (list (if (named-p (first spec) "FONT") :font :sprite)
+                   rows planes)))
           ((named-p (first spec) "FUNCTION")
            (unless (and (proper-list-p spec) (<= 2 (length spec) 3)
                         (proper-list-p (second spec)))
@@ -135,7 +141,7 @@ program wrote EXPANDER, so whatever goes wrong in it is the program's."
 (defun type-spec-p (spec)
   "Whether SPEC could be a type: for (declare (TYPE variable ...))."
   (or (consp spec)
-      (named-p spec "BOOLEAN" "LIST")
+      (named-p spec "BOOLEAN" "LIST" "CHARACTER" "STRING" "SIMPLE-STRING")
       (known (program-structs *program*) spec)
       (known (program-types *program*) spec)))
 
@@ -459,6 +465,10 @@ of the form and the context.")
   `(setf (gethash ,name *specials*)
          (lambda (,form ,context) (declare (ignorable ,context)) ,@body)))
 
+(defparameter *character-codes* '("CHAR-CODE" "CODE-CHAR" "CHAR-INT")
+  "The functions of Common Lisp that go between a character and its
+number, none of which is taken: see REFUSE-CHARACTER-CODE.")
+
 (defvar *functions* (make-hash-table :test #'equal)
   "The names among *SPECIALS* and *MACROS* that are functions all the same:
 each works out each of its arguments, once, and can be given as a function.
@@ -473,6 +483,18 @@ or a size, or puts a function in place."
 
 (defvar *macros* (make-hash-table :test #'equal)
   "The macros that come with the language: name -> function of the form.")
+
+(defvar *by-type* (make-hash-table :test #'equal)
+  "The functions of the library that are another thing for an argument
+that is no list, as LENGTH is for a string: name -> function of the call
+and the node of its one argument, which gives the node of the call, or
+NIL if the argument is one for the library's function.")
+
+(defmacro define-by-type (name (form node) &body body)
+  "What the function of the library called NAME is for an argument that is
+no list: BODY, with FORM the call and NODE its argument, gives the node of
+the call, or NIL."
+  `(setf (gethash ,name *by-type*) (lambda (,form ,node) ,@body)))
 
 ;;; --- Names that are Common Lisp's ---------------------------------------
 
@@ -626,6 +648,13 @@ one is that taken from FROM: as (- x) is (- 0 x)."
 
 (defun primitive-info (name) (gethash name *primitives*))
 
+(defun typed-primitive (name form arguments)
+  "The node of the primitive called NAME, written as FORM, of ARGUMENTS,
+which are nodes already, with its type worked out."
+  (let ((node (make-primitive :name name :form form :arguments arguments)))
+    (funcall (primitive-info-typer (primitive-info name)) node)
+    node))
+
 (defstruct definer
   name            ; the word, as a string
   function        ; of the form, and whether it is the library's
@@ -771,8 +800,15 @@ wanted."
           (t (oblige node form)
              node))))
 
+(defvar *converted* nil
+  "(form . node), where FORM, an argument of the call being converted, has
+been converted to NODE already, to see what type it is of: it is not
+converted again where the call comes to it, which is next.")
+
 (defun convert-form (form context)
-  (cond ((and (consp form) (eq (first form) *held*))
+  (cond ((and *converted* (eq form (car *converted*)))
+         (prog1 (cdr *converted*) (setf *converted* nil)))
+        ((and (consp form) (eq (first form) *held*))
          (let ((node (convert (third form))))
            (unify (second form) (node-type node) (third form))
            node))
@@ -781,14 +817,15 @@ wanted."
          (constant form (make-integer-tvar form) form))
         ((null form) (nil-node form))
         ((eq form t) (constant 1 :boolean form))
-        ((characterp form) (not-built form "Characters are"))
+        ((characterp form)
+         (constant (character-number form form) :character form))
         ((keywordp form)
          (refuse 'malformed-form form "A keyword has no value here."))
         ;; What is only tested is read as it is.
         ((symbolp form) (if (eq context :test)
                             (convert-variable form)
                             (narrowed (convert-variable form) form)))
-        ((stringp form) (not-built form "Strings are"))
+        ((stringp form) (string-constant form form))
         ((atom form) (refuse 'malformed-form form "This can't be compiled."))
         ((not (proper-list-p form))
          (refuse 'malformed-form form "A form has to be a list that ends."))
@@ -941,7 +978,8 @@ form that is gone down into."
       (cond
         ;; What the program defined comes before what the language has.
         ((gethash head (program-functions program))
-         (convert-call (gethash head (program-functions program)) form context))
+         (convert-call-by-type (gethash head (program-functions program))
+                               form context))
         ((gethash head (program-macros program))
          (check-written-yet (gethash head (program-macros program)) head form
                             'unknown-function)
@@ -973,9 +1011,25 @@ form that is gone down into."
          (let ((*expansions* (1+ *expansions*)))
            (convert (expand (known (program-macros program) head) form) context)))
         ((known (program-functions program) head)
-         (convert-call (known (program-functions program) head) form context))
+         (convert-call-by-type (known (program-functions program) head)
+                               form context))
         (t (refuse 'unknown-function form "There is no function ~A." head
                    :about head))))))
+
+(defun convert-call-by-type (fn form context)
+  "Convert FORM, a call of FN. A function of the library that is another
+thing for an argument of another type is that, if it is given one."
+  (let ((by-type (and (fn-library-p fn)
+                      (= 2 (length form))
+                      (gethash (symbol-name (first form)) *by-type*))))
+    (if by-type
+        ;; What it is given says which it is. That is converted here,
+        ;; once, and not again in the call.
+        (let ((node (convert (second form) :any)))
+          (or (funcall by-type form node)
+              (let ((*converted* (cons (second form) node)))
+                (convert-call fn form context))))
+        (convert-call fn form context))))
 
 (defun expand (expander form)
   "What the macro EXPANDER makes of FORM."
@@ -2254,6 +2308,9 @@ of the language, which Common Lisp doesn't take as functions either."
 (defun check-given-is-function (name form)
   "Refuse FORM if NAME, given as a function, is a macro or a form of the
 language."
+  ;; Not one to wrap in a LAMBDA either.
+  (when (apply #'named-p name *character-codes*)
+    (refuse-character-code name form))
   (unless (called-as-function-p name)
     (refuse 'unknown-function form
             "~A is a macro or a form of the language, and no function, so it ~

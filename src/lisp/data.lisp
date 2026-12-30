@@ -282,7 +282,9 @@ where %POINT last pointed."
   (let ((type (prune (node-type node))))
     (unless (and (consp type) (eq (first type) :array))
       (refuse 'type-mismatch (node-form node)
-              "This is ~A, and an array is wanted." (type-words type)
+              "This is ~A, and an array is wanted.~:[~; A character of a ~
+               string is read with CHAR.~]"
+              (type-words type) (eq type :string)
               :found type))
     type))
 
@@ -387,6 +389,9 @@ or in VE, for the stop to show."
         (when (and wide-p (plusp high))
           (emit-label inside))))))
 
+(defparameter *array-count* "An array is not counted along with"
+  "What begins what is said of an index that has a sign.")
+
 (defun gen-element-address (array index)
   "Point I at the element of ARRAY numbered INDEX, which is simple. An
 index outside the array stops the program. One that is known now and
@@ -394,6 +399,7 @@ outside it stops the program too, and is not refused: the form may be
 one that a test keeps the program from, which the compiler can't always
 see, as where a function that looks at its index first is put in place
 with an index written out."
+  (check-count index *array-count*)
   (let* ((type (resolve (node-type array)))
          (size (type-size (second type)))
          (length (third type)))
@@ -426,13 +432,36 @@ with an index written out."
                    (emit 'add (v 0) (v (first registers)))))))))
     (point)))
 
+;;; What is counted along, an array or a string, is counted with a number
+;;; that has no sign: one that has a sign and is less than nought would be
+;;; read as a great number, and could be inside. That is looked at where
+;;; the type of the call is worked out, and again where its code is made,
+;;; since a type may be found only after the first.
+(defun refuse-count (index what)
+  "Refuse INDEX, a node that has a sign. WHAT begins what is said."
+  (refuse 'type-mismatch (node-form index)
+          "~A a number that has a sign. Use one that has none, as a ~
+           variable declared (unsigned-byte 8) is."
+          what :found (prune (node-type index))))
+
+(defun type-count (index what)
+  "Hold INDEX, a node, to being a number, and refuse it if it is known now
+to have a sign. WHAT begins what is said then."
+  (unify (make-integer-tvar) (node-type index) (node-form index))
+  (when (signed-type-p (node-type index)) (refuse-count index what)))
+
+(defun check-count (index what)
+  "Refuse INDEX, a node whose code is about to be made, if it has a sign.
+One that is written out is left: what is counted along stops the program
+at it, where it is come to."
+  (unless (nth-value 1 (constant-value index))
+    (when (signed-type-p (resolve (node-type index)))
+      (refuse-count index what))))
+
 (defun type-element (node)
   (destructuring-bind (array index &rest more) (primitive-arguments node)
     (declare (ignore more))
-    (unify (make-integer-tvar) (node-type index) (node-form index))
-    (when (signed-type-p (node-type index))
-      (refuse 'type-mismatch (node-form index)
-              "An array is not counted along with a number that has a sign."))
+    (type-count index *array-count*)
     (second (array-of array))))
 
 (define-primitive "AREF" (2)

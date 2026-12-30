@@ -80,7 +80,7 @@ used outside it afterwards.")
   (too-many "A limit of the design is passed."
    (limit too-many-limit) (count too-many-count))
   (too-big "The program, or a part kept together, doesn't fit.")
-  (missing-character "A string has a character its font lacks.")
+  (missing-character "A character is drawn in a font that lacks it.")
   (bad-assembly "The assembler refused what an ASM form came to."
    (cause bad-assembly-cause)))
 

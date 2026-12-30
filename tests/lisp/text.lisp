@@ -222,7 +222,7 @@ more"
 
 (define-test "the text of each example compiles to what the file does"
   (let ((differ
-          (loop for name in '("snake" "swarm")
+          (loop for name in '("snake" "swarm" "text")
                 for path = (asdf:system-relative-pathname
                             "chip8" (format nil "examples/~A.lisp" name))
                 for text = (with-open-file (stream path)

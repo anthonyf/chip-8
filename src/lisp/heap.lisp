@@ -80,13 +80,14 @@
 ;;; --- Where a program stops ----------------------------------------------
 ;;;
 ;;; A program that can't go on stops in one place, which says why. VB is
-;;; why: 1 for no memory left, 2 for an index outside its array, 3 for a
-;;; division by nought, 4 for a number too big or too small for its type,
-;;; 5 for the first of an empty list where a number was wanted, or a
-;;; write to the empty list, 6 for NIL where a number is used, 7 for NIL
-;;; where a field of a structure is read or written. VD:VE is the number
-;;; that goes with it: how many bytes were wanted, the index, or what was
-;;; to be divided.
+;;; why: 1 for no memory left, 2 for an index outside its array or its
+;;; string, 3 for a division by nought, 4 for a number too big or too
+;;; small for its type, 5 for the first of an empty list where a number
+;;; or a character was wanted, or a write to the empty list, 6 for NIL
+;;; where a number or a character is used, as of DIGIT-CHAR past nine, 7
+;;; for NIL where a field of a structure is read or written. VD:VE is the
+;;; number that goes with it: how many bytes were wanted, the index, or
+;;; what was to be divided.
 ;;; Both are drawn, the reason first, and the machine is left going round
 ;;; at %HALTED with the registers as they are, for whoever looks.
 
@@ -379,14 +380,14 @@ is not into the heap, which is NIL, or something in the ROM."
 ;;; Lisp has them, and nothing is read. Where the CAR is a number, NIL is
 ;;; not one: a test of it is false, and anything else that wants it stops
 ;;; the program, as using NIL for a number is an error there. Writing to
-;;; the empty list stops the program too.
+;;; the empty list stops the program too. A character is as a number is.
 
-(defun number-node-p (node) (integer-type-p (resolve (node-type node))))
+(defun never-nil-node-p (node) (never-nil-type-p (resolve (node-type node))))
 
 (defun gen-slot-reader (offset)
   (lambda (node)
     (gen (first (primitive-arguments node)))
-    (cond ((number-node-p node)
+    (cond ((never-nil-node-p node)
            (point-cell)
            (offset-i offset)
            (load-slot (node-size node)))
@@ -398,8 +399,9 @@ is not into the heap, which is NIL, or something in the ROM."
                (emit-label end))))))
 
 (defun test-car (node label sense)
-  "The tester of CAR: a number is there to be had unless the list is empty."
-  (cond ((number-node-p node)
+  "The tester of CAR: a number or a character is there to be had unless the
+list is empty."
+  (cond ((never-nil-node-p node)
          (gen (first (primitive-arguments node)))
          (emit 'or (v 0) (v 1))
          (emit (if sense 'se 'sne) (v 0) 0)
@@ -435,7 +437,7 @@ and what it gives is NIL."
            (emit 'sne (v +vc+) 0)
            (emit 'jp (if sense end label))
            (point))
-          ((and (eq wanted :value) (number-node-p node))
+          ((and (eq wanted :value) (never-nil-node-p node))
            (point-cell))
           (t (skip-if-nil end)
              (point)))
@@ -462,7 +464,7 @@ and what it gives is NIL."
     (emit-label end)))
 
 (defun test-pop (node label sense)
-  (cond ((number-node-p node) (gen-pop node :test label sense))
+  (cond ((never-nil-node-p node) (gen-pop node :test label sense))
         (t (gen-test-value node label sense))))
 
 (defun list-of (node)
@@ -553,8 +555,13 @@ and what it gives is NIL."
 (define-function-macro third (list) `(car (cdr (cdr ,list))))
 (define-function-macro cadr (list) `(car (cdr ,list)))
 (define-function-macro cddr (list) `(cdr (cdr ,list)))
-(define-function-macro endp (list) `(not ,list))
-(define-function-macro consp (list) `(not (not ,list)))
+;;; Both are asked of a list only. Of anything else ENDP is an error in
+;;; Common Lisp, and CONSP is false whatever it is, where here what is not
+;;; NIL would be taken for a cell.
+(define-function-macro endp (list)
+  `(not ,(stands-for `(the list ,list) `(endp ,list))))
+(define-function-macro consp (list)
+  `(not (not ,(stands-for `(the list ,list) `(consp ,list)))))
 (define-macro pop (place) `(%pop ,place))
 (define-macro push (item place)
   (if (symbolp place)

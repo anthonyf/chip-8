@@ -8,8 +8,9 @@ The same code runs in a desktop window and in a browser.
   of games and test ROMs. You can also open a ROM file of your own.
 - **[Write a program](https://anthonyf.github.io/chip-8/edit.html)**: an
   XO-Lisp editor beside the emulator. The compiler runs in the page.
-  [Snake](https://anthonyf.github.io/chip-8/edit.html?example=snake) and
-  [Swarm](https://anthonyf.github.io/chip-8/edit.html?example=swarm) are
+  [Snake](https://anthonyf.github.io/chip-8/edit.html?example=snake),
+  [Swarm](https://anthonyf.github.io/chip-8/edit.html?example=swarm) and
+  [Text](https://anthonyf.github.io/chip-8/edit.html?example=text) are
   there to read and change.
 - **[The ROMs](roms/)**: eight [test ROMs](roms/README.md) and 22
   [XO-CHIP games and demos](roms/xo-chip/).
@@ -136,12 +137,15 @@ sound.
 
 ### What the language has
 
-- `defun`, `defvar`, `defconstant`, `defmacro`, `defstruct` and `defsprite`
+- `defun`, `defvar`, `defconstant`, `defmacro`, `defstruct`, `defsprite`
+  and `deffont`
 - `let`, `setq`, `if`, `cond`, `case`, `when`, `unless`, `loop`, `dolist`,
   `return-from`, `incf`, `push`, `pop` and the rest of the usual macros
 - Integers of 8 and 16 bits, signed and unsigned. Arithmetic that overflows
   its inferred type stops the program, unless you ask it to wrap.
 - Lists, structures and arrays on a heap
+- Characters and strings. A string is kept in the ROM, and `draw-string`
+  draws one in a font that the program defines with `deffont`.
 - Functions as values, with `#'name`, `lambda` and `funcall`, and `mapc`,
   `mapcar` and `reduce`
 - `asm`, for writing instructions directly
@@ -350,7 +354,7 @@ look at the difference.
 - `src/lisp/`: the XO-Lisp compiler.
 - `src/game.lisp`: the emulator's screen, debugger and keypad, on lumen.
 - `src/desktop.lisp`, `src/web.lisp`: the two ways to start it.
-- `examples/`: Snake and Swarm, in XO-Lisp.
+- `examples/`: Snake, Swarm and Text, in XO-Lisp.
 - `roms/`: programs other people wrote, under their own licenses.
 - `web/`: the browser pages.
 - `docs/`: the XO-Lisp design and roadmap.

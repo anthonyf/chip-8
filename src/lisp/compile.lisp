@@ -336,8 +336,14 @@ numbers, the constants before it, and the arithmetic of Common Lisp: a
 form of the program is not run as Common Lisp, which could do anything."
   (labels ((no ()
              (refuse 'not-constant whole
-                     "~S is not a number that is known when the program is compiled."
-                     form))
+                     "~S is not a number that is known when the program is ~
+                      compiled.~:[~; A constant is a number so far: a ~
+                      string or a character is held by a DEFVAR or a ~
+                      DEFPARAMETER.~]"
+                     form
+                     (and (typep form '(or string character))
+                          (consp whole) (symbolp (first whole))
+                          (named-p (first whole) "DEFCONSTANT"))))
            (too-big (form)
              ;; A number that is too big is not written out again.
              (refuse 'not-constant whole
@@ -1081,12 +1087,15 @@ the program runs."
   (setf (program-declared *program*) '()))
 
 (defun refuse-asm ()
-  "Refuse each variable that an ASM names and that may be NIL, but for
-one that is true or false: what goes into an instruction is a number."
+  "Refuse each variable that an ASM names and that holds a character, a
+string or a font, or that may be NIL, but for one that is true or false:
+what goes into an instruction is a number."
   (loop for (var form definition place) in (reverse (program-asm-vars *program*))
         do (guarded
             (let ((*definition* definition) (*place* place)
                   (type (prune (var-type var))))
+              (when (no-number-type-p type)
+                (refuse-asm-type form (var-name var) type (var-name var)))
               (when (or (maybe-type-p type)
                         (and (null-p (place-null var))
                              (or (tvar-p type) (number-type-p type))))

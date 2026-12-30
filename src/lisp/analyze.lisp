@@ -87,11 +87,13 @@ constant or an address."
     (t (values nil nil))))
 
 (defun empty-read (node)
-  "The CAR or the POP that gives NODE its value, if that is a number: of
-the empty list it is NIL, which no number is. NIL if NODE is not such."
+  "The CAR or the POP that gives NODE its value, if that is a number or a
+character: of the empty list it is NIL, which neither is. NIL if NODE is
+not such."
   (typecase node
     (primitive (and (member (primitive-name node) '("CAR" "%POP") :test #'string=)
-                    (number-type-p (node-type node))
+                    (or (number-type-p (node-type node))
+                        (eq :character (prune (node-type node))))
                     node))
     (binding (empty-read (binding-body node)))
     (series (and (series-forms node)
@@ -136,10 +138,10 @@ come back within its own, as (+ 12 (- x)) does where X is 5."
 
 (defun constant-truth (node)
   "Whether NODE is true, and whether that is known now. Only NIL is false,
-so a number is always true."
+so a number is always true, and so is a character."
   (multiple-value-bind (value known) (constant-value node)
     (cond ((not known) (values nil nil))
-          ((integer-type-p (resolve (node-type node))) (values t t))
+          ((never-nil-type-p (resolve (node-type node))) (values t t))
           (t (values (not (eql value 0)) t)))))
 
 (defun constant-address (node)

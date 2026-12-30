@@ -176,7 +176,8 @@ back together. What is to be thought through:
   every entry in again; the old array then goes on the free list of its
   size, where only another of that size can use it.
 - **What a key can be.** Numbers of 8 and 16 bits to begin with, hashed with
-  a shift and an exclusive-or. Strings wait for strings.
+  a shift and an exclusive-or. A string as a key waits for a way to hash
+  one, and to compare two.
 - **What an array can hold.** Arrays hold only numbers today, so a table of
   pointers needs arrays of pointers first, or two arrays side by side.
 - **One definition for every type.** The list functions are inline so that

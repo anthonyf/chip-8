@@ -25,6 +25,11 @@
                                               ; nothing -> what the function it
                                               ; is of was declared to give before
   (data '())                                  ; (label . bytes), last first
+  (characters (make-hash-table))              ; character -> its number here
+  (strings (make-hash-table :test #'equal))   ; string -> the label of its bytes
+  (texts (make-hash-table :test #'eq))        ; that label -> the string
+  (fonts (make-hash-table :test #'eq))        ; the label of a font's table
+                                              ; -> the characters it has
   (routines (make-hash-table :test #'equal))  ; routines made for this program
   (taken '())                                 ; (FN . number): functions kept as values
   (given '())                                 ; (FN . what it gives, each time it is kept)

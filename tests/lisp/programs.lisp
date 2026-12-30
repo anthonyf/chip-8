@@ -147,6 +147,42 @@
 (define-test "Swarm compiles"
   (plusp (length (xo-lisp:compiled-bytes (compile-test (example-with "swarm"))))))
 
+(define-test "Text compiles"
+  (plusp (length (xo-lisp:compiled-bytes
+                  (compile-test (example-with "text"))))))
+
+(define-test "Text draws a line in its font, and a number digit by digit"
+  (let* ((machine (nth-value 1 (run-program
+                                (example-with
+                                 "text"
+                                 "(defun test-main ()
+                                    (show \"XO\" 0)
+                                    (show-number 907 20 9))")
+                                :main "TEST-MAIN")))
+         (rows (chip8:screen-rows machine))
+         (wanted '("........................"
+                   "........................"
+                   "..#.#..#................"
+                   "..#.#.#.#..............."
+                   "...#..#.#..............."
+                   "..#.#.#.#..............."
+                   "..#.#..#................"
+                   "........................"
+                   "........................"
+                   "............###.###.###."
+                   "............#.#.#.#...#."
+                   "............###.#.#..#.."
+                   "..............#.#.#..#.."
+                   "............##..###..#.."
+                   "........................")))
+    (values (and (loop for row in wanted
+                       for shown in rows
+                       always (string= row shown :end2 (length row)))
+                 (= (lit wanted) (lit rows)))
+            (format nil "The screen shows~%~{       ~A~%~}"
+                    (mapcar (lambda (row) (subseq row 0 24))
+                            (subseq rows 0 15))))))
+
 (define-test "Swarm is played for six games, and takes no more of the heap than one game needs"
   (multiple-value-bind (value machine compiled)
       (run-program

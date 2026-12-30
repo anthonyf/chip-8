@@ -15,7 +15,7 @@
   (:shadow #:defun #:defmacro #:defvar #:defparameter #:defconstant
            #:declaim #:defstruct #:deftype)
   (:import-from #:xo-lisp #:move #:asm #:owned #:mutable #:defsprite #:sprite
-                #:defprogram #:build-rom)
+                #:deffont #:font #:defprogram #:build-rom)
   (:documentation "Where a program is written, and where one in a file is
 read."))
 
@@ -145,7 +145,7 @@ stands, and expand to a form that notes it again when the file is loaded."
 (define-definition-macros
   xo-lisp-user::defun xo-lisp-user::defmacro xo-lisp-user::defvar
   xo-lisp-user::defparameter xo-lisp-user::defconstant xo-lisp-user::declaim
-  xo-lisp-user::defstruct xo-lisp-user::deftype defsprite)
+  xo-lisp-user::defstruct xo-lisp-user::deftype defsprite deffont)
 
 (defmacro defprogram (name)
   "Begin the program called NAME: forget the definitions of the one before."
