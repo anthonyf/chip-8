@@ -91,6 +91,39 @@ and is about ABOUT."
             (eq type :character)
             :found type :about about)))
 
+(defun refuse-wide-in-asm (var form)
+  "Refuse VAR, which is no number of 8 bits, where FORM, an ASM, has it
+stand for a register. A parameter of a function of the library that is
+put in place is refused where the program calls that function, or the
+function of the library that calls it, which is the program's to change:
+the ASM is not."
+  (let ((origin (as-written (wide-origin (var-type var)) t)))
+    (destructuring-bind (&optional call name direct-p inner)
+        (var-given-in var)
+      (flet ((named (name)
+               ;; A function that sets a place is named as it is called.
+               (if (consp name)
+                   (format nil "SETF of ~A" (second name))
+                   name)))
+        (cond ((and call direct-p)
+               (refuse 'malformed-form call
+                       "~S is not a number of 8 bits, and ~A takes one ~
+                        there~@[~A~]."
+                       (node-form (var-init var)) (named name)
+                       (said-of-origin origin) :origin origin))
+              (call
+               (refuse 'malformed-form call
+                       "~A, which ~A calls, is given what is not a number ~
+                        of 8 bits, and takes one there~@[~A~]."
+                       (named inner) (named name)
+                       (said-of-origin origin) :origin origin))
+              (t
+               (refuse 'malformed-form form
+                       "~A is not a number of 8 bits, so it can't stand ~
+                        for a register~@[~A~]."
+                       (var-name var)
+                       (said-of-origin origin) :origin origin)))))))
+
 (defun asm-node (thing form)
   "The node of THING, a form written in FORM, an ASM, where an instruction
 takes a number or an address."
@@ -221,10 +254,7 @@ instruction holds in itself."
                                         known when the program is compiled."
                                        (var-name var) :about (var-name var)))
                               ((/= 1 (var-slots var))
-                               (refuse 'malformed-form (node-form node)
-                                       "~A is not of 8 bits, so it can't stand ~
-                                        for a register."
-                                       (var-name var)))
+                               (refuse-wide-in-asm var (node-form node)))
                               ((var-registers var) (v (first (var-registers var))))
                               (t (in-memory var instruction at)))))
                      ((and (consp thing) (eq (first thing) :node))

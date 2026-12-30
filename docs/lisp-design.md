@@ -2312,7 +2312,49 @@ compiler's own code, is a fault in the compiler.
 - **the definition** it is in, by name;
 - **the place**: the file, and where in it;
 - **what it is about**: the variable, the type, the function, as fits the
-  kind of mistake.
+  kind of mistake;
+- **where the number came to be of 16 bits**, for a number that is
+  refused for taking two bytes: see below.
+
+**Decided.** A form that the compiler wrote stands for the form the
+program wrote. What a macro makes of a form, and every list in it that
+the macro wrote, stands for that form: a refusal of any of them shows
+the form as it was written, and the editor goes to where that is, and
+not to the whole definition for want of anywhere nearer. That is where
+it is found, and not what is said of it: a message that shows a list
+the macro wrote, as one that is no type, shows the list. What a macro
+makes is copied first, but for the parts of the form it was given: a
+macro gives back the same list each time for what it writes the same
+each time, and one list can be found at only one form. So a mistake in
+what a `defmacro` of the program always writes is shown at each form
+that the macro is called with, and not in the `defmacro`.
+
+**Decided.** A number that is refused for taking two bytes says where it
+came to. A variable is as wide as the widest number it is ever given, so
+one number written too big makes two bytes of every number that meets
+it, and what is then refused may be far from the mistake: a function
+that gives that variable or NIL, or a call that draws at it. So each
+number that is not yet settled keeps where it was first seen to hold
+more than a byte does: the form, or the list around it if it is a number
+or a name, or the definition if it is in no list, as what a `defvar`
+begins as. A refusal of the number for its two bytes says where that
+was. From text, `check-text` gives a second problem there, after the one
+where the number is refused, unless the refusal is inside it, and once
+for each such place however many refusals name it. Nothing of the
+library is ever kept as that place: a number that came to take two
+bytes there is said to have none. And where a function of the library
+that is put in place has a parameter stand for a register, and is given
+a variable or a form that is not a number of 8 bits, the call that the
+program wrote is what is refused. The message names what the call gave
+it, or, if the function called gives it on to another of the library,
+both functions. What else an
+`asm` of the library refuses, as NIL or a character given for a number,
+is still shown as the library has it.
+
+```
+*Y* is not a number of 8 bits, and DRAW takes one there: (SETF *Y* 1000)
+is where it first holds more than a byte does.
+```
 
 **Decided.** What every message says, in this order:
 

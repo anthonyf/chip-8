@@ -107,6 +107,12 @@
   truth           ; what is not NIL where what it starts as is true, and
                   ; where it is false: see NOT-NIL-BY
   init            ; the node it starts as, for a local
+  given-in        ; for a parameter of a function of the library that is
+                  ; put in place: (call name direct-p [inner]), the call
+                  ; the program wrote that it came of, the name of the
+                  ; function that call is of, whether the call gives the
+                  ; parameter itself, and if not the name of the function
+                  ; whose parameter it is
   slot            ; where in its function's memory
   place)          ; where in the machine: (:REGISTER n) or (:MEMORY address)
 

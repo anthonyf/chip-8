@@ -21,6 +21,9 @@ go to: only a list can be found again in the file.")
    (place :initarg :place :initform nil :reader refusal-place)
    (about :initarg :about :initform nil :reader refusal-about)
    (within :initarg :within :initform nil :reader refusal-within)
+   ;; For a number refused for taking two bytes: the form that first had
+   ;; it hold what a byte does not, which may be far from what is refused.
+   (origin :initarg :origin :initform nil :reader refusal-origin)
    (message :initarg :message :initform "" :reader refusal-message))
   (:report (lambda (condition stream)
              (let ((*print-circle* t) (*print-pretty* nil))
@@ -32,7 +35,7 @@ go to: only a list can be found again in the file.")
                        (refusal-message condition)
                        (refusal-form condition))))))
 
-(defvar *refusal-keys* '(:about)
+(defvar *refusal-keys* '(:about :origin)
   "The keywords that REFUSE takes for the slots of what it signals.")
 
 (defmacro define-refusals (&body classes)
@@ -108,24 +111,99 @@ value has to be of TYPE. No name that can be written is this symbol.")
   "While a program is compiled, a table from a form the compiler wrote in
 place of one of the program's to the form it stands for.")
 
+(defun conses-of (form)
+  "A table of every cons of FORM: those of each list in it, at any depth."
+  (let ((conses (make-hash-table :test #'eq)))
+    (labels ((mark (list)
+               (loop for tail = list then (rest tail)
+                     while (and (consp tail) (not (gethash tail conses)))
+                     do (setf (gethash tail conses) t)
+                        (mark (first tail)))))
+      (mark form))
+    conses))
+
+(defvar *made-in* nil
+  "While a program is compiled, a table from a list inside a form the
+compiler wrote to the form of the program that it was written for. It
+says where what is refused is to be found, and not what it is: a message
+shows such a list as it is. See STANDS-FOR.")
+
 (defun stands-for (made written)
   "MADE, which the compiler wrote in place of WRITTEN: a refusal of MADE
-shows WRITTEN."
-  (when (and *stood-for*
-             (or (consp made)
-                 ;; A name the compiler made up, for a variable of its own.
-                 (and made (symbolp made) (null (symbol-package made)))))
-    (setf (gethash made *stood-for*) written))
+shows WRITTEN, and is found where that is. A refusal of a list inside
+MADE that the compiler wrote too is found there as well, though what is
+said of it shows the list itself: it may be what is wrong. A list that
+is WRITTEN or a part of it, put into MADE as it was, was written itself
+and is found where it is; and one that is already found at a form goes
+on being found there."
+  (when *stood-for*
+    (cond ((consp made)
+           ;; The end of a list of WRITTEN may be put into MADE as well as
+           ;; one of the forms in it: so every cons of it is looked for.
+           (let ((given (conses-of written))
+                 (seen (make-hash-table :test #'eq)))
+             (labels ((along (list)
+                        (loop for tail = list then (rest tail)
+                              while (and (consp tail)
+                                         (not (gethash tail given)))
+                              do (when (consp (first tail))
+                                   (note (first tail)))))
+                      (note (list)
+                        (unless (or (gethash list given) (gethash list seen))
+                          (setf (gethash list seen) t)
+                          (unless (or (nth-value 1 (gethash list *stood-for*))
+                                      (nth-value 1 (gethash list *made-in*)))
+                            (setf (gethash list *made-in*) written))
+                          (along list))))
+               (unless (gethash made given)
+                 ;; MADE itself stands for WRITTEN whatever it stood for.
+                 (setf (gethash made *stood-for*) written)
+                 (when *made-in* (along made))))))
+          ;; A name the compiler made up, for a variable of its own.
+          ((and made (symbolp made) (null (symbol-package made)))
+           (setf (gethash made *stood-for*) written))))
   made)
+
+(defun own-copy (made written)
+  "MADE, what a macro made of WRITTEN, with every list of it that is no
+part of WRITTEN made anew. A macro gives back the same list each time
+for what it writes the same each time, as a part of its form that
+nothing is put into: and a list that is two forms of the program can
+stand for only one of them. What a list stood for, or was to be found
+at, its copy is too. MADE is small enough to follow: see SMALL-ENOUGH-P."
+  (let ((given (conses-of written)))
+    (labels ((copy (thing)
+               (if (or (atom thing) (gethash thing given))
+                   thing
+                   (let* ((head (list (copy (first thing))))
+                          (last head))
+                     (dolist (table (list *stood-for* *made-in*))
+                       (when table
+                         (multiple-value-bind (stood found)
+                             (gethash thing table)
+                           (when found
+                             (setf (gethash head table) stood)))))
+                     (loop for tail = (rest thing) then (rest tail)
+                           while (and (consp tail) (not (gethash tail given)))
+                           do (let ((next (list (copy (first tail)))))
+                                (setf (rest last) next
+                                      last next))
+                           ;; What it ends in: nothing, or the end of a
+                           ;; list of WRITTEN, or what is no list.
+                           finally (setf (rest last) tail))
+                     head))))
+      (copy made))))
 
 (defparameter *deepest* 1000
   "How deep in lists a form may be, and how deep a form is converted. The
 compiler follows a form by calling itself, and what is deeper than this
 is refused by the count, before the stack it would take is wanted.")
 
-(defun as-written (form)
+(defun as-written (form &optional place-p)
   "FORM without what the compiler wrote into it to hold a value to a type,
-or wrote in place of a part of it."
+or wrote in place of a part of it. If PLACE-P, a list inside what the
+compiler wrote is the form of the program it was written for as well:
+that is where it is to be found, and not what a message is to show."
   ;; A form that comes back to itself is left as it is where it does. A
   ;; list is gone along and not down, so that a long one takes no more of
   ;; the stack than a short one: only what is inside what is followed.
@@ -134,8 +212,15 @@ or wrote in place of a part of it."
   ;; and refuses it, and this is on the way to saying so.
   (let ((above (make-hash-table :test #'eq))
         (depth 0))
-    (labels ((stood-for-p (form)
-               (and *stood-for* (nth-value 1 (gethash form *stood-for*))))
+    (labels ((stood-for (form)
+               ;; What FORM stands for, and whether it stands for
+               ;; anything.
+               (multiple-value-bind (stood found)
+                   (if *stood-for* (gethash form *stood-for*) (values nil nil))
+                 (cond (found (values stood t))
+                       ((and place-p *made-in*) (gethash form *made-in*))
+                       (t (values nil nil)))))
+             (stood-for-p (form) (nth-value 1 (stood-for form)))
              (plain-p (form)
                ;; A cons that is only a cons: one more of a list.
                (and (consp form)
@@ -147,14 +232,14 @@ or wrote in place of a part of it."
                (cond ((and *stood-for* form (symbolp form)
                            (null (symbol-package form))
                            (stood-for-p form))
-                      (written (gethash form *stood-for*)))
+                      (written (stood-for form)))
                      ((atom form) form)
                      ((gethash form above) form)
                      ((eq (first form) *held*) (written (third form)))
                      ((eq (first form) *left-out*) (written (fifth form)))
                      ((stood-for-p form)
                       (setf (gethash form above) t)
-                      (prog1 (written (gethash form *stood-for*))
+                      (prog1 (written (stood-for form))
                         (remhash form above)))
                      (t (along form))))
              (along (form)
@@ -220,8 +305,9 @@ and after them can come keywords for the slots of CLASS."
         (when (or message (>= cut (length arguments)))
           (return
             (apply #'error class
-                   :form (as-written form) :definition *definition* :place *place*
-                   :within (as-written *within*)
+                   :form (as-written form t)
+                   :definition *definition* :place *place*
+                   :within (as-written *within* t)
                    :message (or message control)
                    (subseq arguments cut))))
         (incf cut 2)))))

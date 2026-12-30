@@ -28,6 +28,15 @@
 ;;;; same type. A type the compiler makes only to compare with has none.
 (in-package #:xo-lisp)
 
+(defvar *library-code* nil
+  "Whether the form being converted came with the language. It goes with
+the form and not with where it is converted: a LAMBDA of the program is
+put in place in a function of the library, and a value for a parameter
+left out is converted where the call is, and each is the program's all
+the same. So it is set where a function's own forms begin, kept with a
+function that is given on, as what is in scope there is, and asked of a
+LAMBDA itself where one is come to. See CAPTURE and LAMBDA-LIBRARY-P.")
+
 (defstruct (tvar (:constructor %make-tvar))
   link        ; what it has turned out to be, another type
   kind        ; NIL: anything. :INT: some integer. :NIL: the constant NIL.
@@ -35,6 +44,8 @@
               ; :WIDTH: how wide a place that holds a function is.
   (low 0)     ; for :INT, the least and the greatest it has to hold
   (high 0)
+  wide-at     ; for :INT, the form of the program that first had it hold
+              ; what a byte does not: see WIDE-ORIGIN
   gives)      ; for :GIVES, what each function it may be gives back itself
 
 (defun make-tvar () (%make-tvar))
@@ -358,8 +369,73 @@ FOUND-P is whether VARIABLE is what was found, and TYPE what is wanted."
              (if found-p (unify type gives form) (unify gives type form)))
            (setf (tvar-link variable) (first (tvar-gives variable))))))
 
+;;; A number that takes two bytes is refused in some places where one of
+;;; a byte is not: where it may be NIL instead, and where an ASM has it
+;;; stand for a register. The place that is refused is often not where
+;;; the mistake is. A variable is as wide as the widest number it is ever
+;;; given, so one number written too big, anywhere, makes two bytes of
+;;; every number that meets it. So each number not yet settled keeps the
+;;; form of the program that first had it hold what a byte does not, and
+;;; what refuses it can say where that was.
+(defun byte-holds-p (low high)
+  "Whether a number of 8 bits holds everything from LOW to HIGH."
+  (or (<= 0 low high 255) (<= -128 low high 127)))
+
+(defstruct defined-in
+  "Where a number came to take two bytes, where that is no list of the
+program that can be found again: the definition called NAME, at PLACE."
+  name place)
+
+(defun note-wide (variable form)
+  "Keep where VARIABLE, a number not yet settled, first held what a byte
+does not, if it does now and nothing is kept for it: FORM, or the list
+it is in if it is a number or a name, which can't be found again, or the
+definition it is in if it is in no list, as what a DEFVAR begins as. If
+none of those can be told, or the form came with the language and is not
+the program's to change, that it is not known is kept: so that no form
+met later is taken for it."
+  (when (and (not (tvar-wide-at variable))
+             (not (byte-holds-p (tvar-low variable) (tvar-high variable))))
+    (setf (tvar-wide-at variable)
+          (cond (*library-code* :unknown)
+                ((consp form) form)
+                ((consp *within*) *within*)
+                (*definition*
+                 (make-defined-in :name *definition* :place *place*))
+                (t :unknown)))))
+
+(defun known-origin (variable)
+  "Where VARIABLE came to take two bytes, if that is kept and known."
+  (let ((at (tvar-wide-at variable)))
+    (and (not (eq at :unknown)) at)))
+
+(defun wide-origin (type)
+  "Where TYPE, of a number, first came to take two bytes, if that was
+kept: a form of the program, or a DEFINED-IN. See NOTE-WIDE."
+  (loop while (tvar-p type)
+        do (when (known-origin type) (return (known-origin type)))
+           (setf type (tvar-link type))))
+
+(defun said-of-origin (origin)
+  "What a refusal of a number that takes two bytes goes on to say of
+ORIGIN, where it first did, or NIL if there is none: a form as it was
+written, or a DEFINED-IN. A long form is shown in short: it is there to
+be found by."
+  (and origin
+       (let ((*print-length* 4) (*print-level* 3)
+             (*print-circle* t) (*print-pretty* nil))
+         (format nil ": ~:[~S~;the definition of ~A~] is where it first ~
+                      holds more than a byte does"
+                 (defined-in-p origin)
+                 (if (defined-in-p origin) (defined-in-name origin) origin)))))
+
 (defun bind-tvar (variable type form wanted found)
   "VARIABLE, which is not yet settled, turns out to be TYPE."
+  ;; A number that takes two bytes as it is, such as one written out, is
+  ;; first met here.
+  (dolist (each (list variable type))
+    (when (and (tvar-p each) (eq :int (tvar-kind each)))
+      (note-wide each form)))
   (flet ((fail () (type-clash form wanted found)))
     (ecase (tvar-kind variable)
       ((nil))
@@ -368,10 +444,18 @@ FOUND-P is whether VARIABLE is what was found, and TYPE what is wanted."
               (ecase (tvar-kind type)
                 ((nil) (setf (tvar-kind type) :int
                              (tvar-low type) (tvar-low variable)
-                             (tvar-high type) (tvar-high variable)))
+                             (tvar-high type) (tvar-high variable)
+                             (tvar-wide-at type) (tvar-wide-at variable))
+                 (note-wide type form))
                 (:nil (fail))
                 (:int (setf (tvar-low type) (min (tvar-low type) (tvar-low variable))
                             (tvar-high type) (max (tvar-high type) (tvar-high variable)))
+                 ;; Where either came to take two bytes is where what
+                 ;; they are together did, if that is known of one.
+                 (unless (known-origin type)
+                   (when (tvar-wide-at variable)
+                     (setf (tvar-wide-at type) (tvar-wide-at variable))))
+                 (note-wide type form)
                  ;; One less than nought and one past what 16 bits with
                  ;; a sign hold, or one that is written and one past 65535
                  ;; that was worked out: no type holds both.

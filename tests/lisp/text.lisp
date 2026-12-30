@@ -53,12 +53,12 @@ compile."
    "(defun helper (a) (+ a nope))
 (defun main () (helper 1))"
    (1 23 1 27 "There is no variable NOPE"))
-  ("a name written more than once is shown as the definition it is in"
+  ("a name written more than once in its definition is shown in the form it is refused in, if it is there once"
    "(defun main ()
   (let ((l (list 1 2)))
     (let ((m (move l)))
       (+ (first l) (first m)))))"
-   (1 0 4 32 "L was moved"))
+   (4 16 4 17 "L was moved"))
   ("each definition's problem is shown, in the order they are written"
    ";; Two mistakes.
 (defun one () (zip))
@@ -116,7 +116,7 @@ foo
    (1 12 1 15 "This is not a definition"))
   ("a name written twice, after a name between bars that holds a bar, is not shown at the first"
    "(defun main () (list nope '|a\\|b| nope))"
-   (1 0 1 40 "There is no variable NOPE"))
+   (1 15 1 39 "There is no variable NOPE"))
   ("what a global begins with is shown where it is, and not at another form of its name"
    "(progn (defvar *a* nope))
 (defun *a* () 1)
@@ -212,7 +212,7 @@ more"
   (let ((l (list 1 2)))
     (let ((m (move l)))
       (+ (first l) (first m)))))"
-   (1 0 4 32 "(MOVE L)"))
+   (4 16 4 17 "(MOVE L)"))
   ("a program with no MAIN has that as a problem with no place"
    "(defun other () 1)"
    (nil "There is no function MAIN"))
@@ -553,3 +553,127 @@ made from, in the order of the addresses: its first line, or NIL."
                    (not (member "(defun g (k)" (subseq words from to)
                                 :test #'equal))))
             (format nil "They are ~S." words))))
+
+;;; A number refused for taking two bytes is shown where it is refused,
+;;; and again where it first held more than a byte does, which is often
+;;; where the mistake is: but not again if that is a form the refusal is
+;;; inside, as a LET that binds the number and holds what is refused.
+(define-text-tests
+  ("a number or NIL of 16 bits is shown where it is refused, and where the number came to be of 16 bits"
+   "(defvar *y* 14)
+
+(setf *y* 1000)
+
+(defun move ()
+  (cond ((key-down-p 5) (when (> *y* 0) (decf *y*)))
+        ((key-down-p 8) (incf *y*))))
+
+(defun main () (move) 1)"
+   (6 40 6 50 "(SETF *Y* 1000) is where it first holds more than a byte does")
+   (3 0 3 15 "That is refused in MOVE")
+   (9 15 9 21 "(SETF *Y* 1000) is where it first holds more than a byte does"))
+  ("a number of 16 bits given to a function of the library that takes one of 8 is shown at the call, by what it was given"
+   "(defsprite dot \"#.......\")
+(defvar *y* 14)
+(setf *y* 1000)
+(defun main () (draw dot 3 *y*))"
+   (4 15 4 31 "*Y* is not a number of 8 bits, and DRAW takes one there: (SETF *Y* 1000)")
+   (3 0 3 15 "That is refused in MAIN"))
+  ("and at the call the program wrote, where the function calls another that takes it"
+   "(defvar *y* 14)
+(defun far (n) (setq *y* (+ n 500)))
+(defun main () (draw-pixel *y* 3))"
+   (3 15 3 33 "DRAW, which DRAW-PIXEL calls, is given what is not a number of 8 bits, and takes one there: (+ N 500)")
+   (2 25 2 34 "That is refused in MAIN"))
+  ("and where the function is given another of the library to call with it"
+   "(defun main () (let ((xs (list 1 2 300))) (mapc #'buzz xs) 1))"
+   (1 42 1 58 "BUZZ, which MAPC calls, is given what is not a number of 8 bits, and takes one there: (LIST 1 2 300)")
+   (1 25 1 39 "That is refused in MAIN"))
+  ("a variable of 16 bits that an ASM of the program has stand for a register"
+   "(defun main ()
+  (let ((r 0) (w 300))
+    (setq w (+ w 1))
+    (asm (ld r w))
+    r))"
+   (4 4 4 18 "W is not a number of 8 bits, so it can't stand for a register: (LET ((R 0) (W 300)) (SETQ W (+ W 1)) (ASM (LD R W)) ...) is where"))
+  ("where a number came to be of 16 bits is shown as the macro that was written"
+   "(defvar *score* 0)
+(defun bump () (incf *score* 300))
+(defun pick (x) (when (= x 1) *score*))
+(defun main () (bump) (if (pick 1) 1 0))"
+   (3 30 3 37 "(INCF *SCORE* 300) is where it first holds more than a byte does")
+   (2 15 2 33 "That is refused in PICK")
+   (4 26 4 34 "(INCF *SCORE* 300)"))
+  ("a number written out that takes two bytes is where it came to"
+   "(defun pick (x) (when (= x 1) 300))
+(defun main () (if (pick 1) 1 0))"
+   (1 0 1 35 "(WHEN (= X 1) 300) is where it first holds more than a byte does")
+   (1 16 1 34 "That is refused in PICK")
+   (2 19 2 27 "(WHEN (= X 1) 300)"))
+  ("a number that takes two bytes as a global variable begins is shown at its definition"
+   "(defvar *y* 1000)
+(defun move ()
+  (cond ((key-down-p 5) (when (> *y* 0) (decf *y*)))
+        ((key-down-p 8) (incf *y*))))
+(defun main () (move) 1)"
+   (3 40 3 50 "the definition of *Y* is where it first holds more than a byte does")
+   (1 0 1 17 "That is refused in MOVE")
+   (5 15 5 21 "the definition of *Y*"))
+  ("and so it is where a function of the library is given the variable"
+   "(defsprite dot \"#.......\")
+(defvar *y* 1000)
+(defun main () (draw dot 3 *y*))"
+   (3 15 3 31 "*Y* is not a number of 8 bits, and DRAW takes one there: the definition of *Y*")
+   (2 0 2 17 "That is refused in MAIN"))
+  ("a number that takes two bytes as all a function gives is shown at the function"
+   "(defun big () 1000)
+(defun main () (buzz (big)))"
+   (2 15 2 27 "(BIG) is not a number of 8 bits, and BUZZ takes one there: the definition of BIG")
+   (1 0 1 19 "That is refused in MAIN"))
+  ("a number first met in a function of the library, which a LAMBDA given to it gives, is said to have come from nowhere"
+   "(defun pick (xs) (if (first xs) (reduce (lambda (a b) 1000) xs 0) nil))
+(defun main () (let ((xs (list 1 2 3))) (if (pick xs) 1 0)))"
+   (1 32 1 65 "by what it is or by how it is used elsewhere in the program")
+   (2 44 2 53 "by what it is or by how it is used elsewhere in the program"))
+  ("what is no number at all, given where a function of the library takes one of 8 bits"
+   "(defsprite dot \"#.......\")
+(defun main () (let ((xs (list 1 2))) (draw dot xs 3)))"
+   (2 38 2 53 "XS is not a number of 8 bits, and DRAW takes one there."))
+  ("what a macro writes the same each time is shown where each call of it is"
+   "(defmacro bad (x) `(progn ,x (car 5)))
+(defun one () (bad 1))
+(defun two () (bad 2))
+(defun main () (one) (two))"
+   (2 14 2 21 "This is an integer that holds 5")
+   (3 14 3 21 "This is an integer that holds 5"))
+  ("and where the second call of it is, if only that one is wrong"
+   "(defsprite dot \"#.......\")
+(defmacro show (at) `(progn (draw dot x 3) ,at))
+(defun one () (let ((x 1)) (show 1)))
+(defun two ()
+  (let ((x (list 1)))
+    (show 2)))
+(defun main () (one) (two))"
+   (6 4 6 12 "X is not a number of 8 bits, and DRAW takes one there."))
+  ("a number that takes two bytes in a list that is quoted is shown at the list"
+   "(defvar *v* '(1 2 1000))
+(defun pick (x) (when (= x 1) (first *v*)))
+(defun main () (if (pick 1) 1 0))"
+   (2 30 2 41 "(QUOTE (1 2 1000)) is where it first holds more than a byte does")
+   (1 13 1 23 "That is refused in PICK")
+   (3 19 3 27 "(QUOTE (1 2 1000))"))
+  ("a function that sets a place, given a number of 16 bits, is named as it is called"
+   "(defvar *n* 0)
+(defun main () (setq *n* 1000) (setf (pitch) *n*))"
+   (2 31 2 49 "*N* is not a number of 8 bits, and SETF of PITCH takes one there: (SETQ *N* 1000)")
+   (2 15 2 30 "That is refused in MAIN"))
+  ("a list that a macro wrote wrong is shown where the macro is called, and said as the macro wrote it"
+   "(defmacro byte! (x) `(the (unsigned-bite 8) ,x))
+(defun main () (byte! 3))"
+   (2 15 2 24 "(UNSIGNED-BITE 8) is not a type."))
+  ("what is refused in a list that a macro wrote is shown where the macro is called"
+   "(defun main ()
+  (let ((xs (list 1 2)))
+    (push #\\a xs)
+    (first xs)))"
+   (3 4 3 17 "This is character")))

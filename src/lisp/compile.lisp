@@ -806,6 +806,7 @@ goes, and NIL comes back if it does nothing yet."
   (let ((*program* (make-program))
         (*expanded* (list 0))
         (*stood-for* (make-hash-table :test #'eq))
+        (*made-in* (make-hash-table :test #'eq))
         (*pending-inline* '())
         (*global-inits* '())
         (*written* 0)
@@ -1156,11 +1157,13 @@ knows only its type."
 (defun as-number-or-nil (type form)
   "The type of a number or NIL whose number is of TYPE."
   (unless (byte-or-nil-p type)
-    (refuse 'not-built form
-            "This is a number or NIL, and the number is one of 16 bits, by ~
-             what it is or by how it is used elsewhere in the program. Only ~
-             a number of 8 bits or NIL can be held yet: (unsigned-byte 8) ~
-             or (signed-byte 8)."))
+    (let ((origin (as-written (wide-origin type) t)))
+      (refuse 'not-built form
+              "This is a number or NIL, and the number is one of 16 bits~
+               ~:[, by what it is or by how it is used elsewhere in the ~
+               program~;~:*~A~]. Only a number of 8 bits or NIL can be ~
+               held yet: (unsigned-byte 8) or (signed-byte 8)."
+              (said-of-origin origin) :origin origin)))
   (list :maybe type))
 
 (defun settle-var (var form)
