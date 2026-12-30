@@ -160,7 +160,7 @@
   // The programs to choose from. Each is kept apart as it is changed, so
   // choosing another loses nothing, and each can be started again from
   // what it was. Those with a file are the examples of the repository,
-  // as they are there.
+  // shown as a program is written here: see asWrittenHere.
   const programs = {
     ball: { name: 'Ball', title: 'Example: Ball', inline: 'starter' },
     snake: { name: 'Snake', title: 'Example: Snake', file: 'examples/snake.lisp' },
@@ -175,12 +175,56 @@
   const asked = new URLSearchParams(location.search).get('example');
   let current = asked in programs ? asked : (stored('xo-lisp.program') ?? 'ball');
   if (!(current in programs)) current = 'ball';
+  // An example's file is one that Lisp itself compiles: it says what
+  // package it is in, begins with DEFPROGRAM, ends with BUILD-ROM, which
+  // calls MAIN and writes the ROM, and says in the comment it begins with
+  // how it is built. None of that is for a program written here, which
+  // calls MAIN itself. So what is shown is the program without them, and
+  // with the call where BUILD-ROM was.
+  function asWrittenHere(text) {
+    // The last line kept of LINES, where one left out is null: none, if
+    // none is kept yet.
+    const before = (lines) => lines.findLast((line) => line !== null);
+    const lines = text.split('\n');
+    // The comment a file begins with, a paragraph at a time: its
+    // paragraphs are parted by a line of semicolons alone.
+    let end = 0;
+    while (end < lines.length && lines[end].startsWith(';;;;')) end += 1;
+    const paragraphs = [];
+    for (const line of lines.slice(0, end)) {
+      if (line.trim() === ';;;;') paragraphs.push([]);
+      else if (paragraphs.length === 0) paragraphs.push([line]);
+      else paragraphs.at(-1).push(line);
+    }
+    const kept = paragraphs.filter((paragraph) =>
+      paragraph.length > 0 &&
+      !/^;;;; (Build it and run it|In an editor, with the system)/.test(paragraph[0]) &&
+      // Nor the commands that build it and run it, set in from the rest.
+      !paragraph.every((line) => /^;;;; +sbcl /.test(line)));
+    const head = kept.map((paragraph) => paragraph.join('\n')).join('\n;;;;\n');
+    const body = [];
+    for (const line of lines.slice(end)) {
+      if (/^\((in-package|defprogram)\s[^()]*\)\s*$/.test(line)) {
+        // And the empty lines after it, if the line before is empty too
+        // or there is none, so that no more than one is left there.
+        body.push(null);
+      } else if (/^\(build-rom\s+"[^"]*"\)\s*$/.test(line)) {
+        body.push(';; What is written outside a function is what the program does, in order.',
+                  '(main)');
+      } else if (!(line === '' && body.at(-1) === null && !before(body))) {
+        body.push(line);
+      }
+    }
+    const rest = body.filter((line) => line !== null);
+    while (rest.length > 0 && rest[0] === '') rest.shift();
+    return (head ? `${head}\n\n` : '') + rest.join('\n');
+  }
   async function original(id) {
     const { inline, file } = programs[id];
     if (inline) return document.getElementById(inline).textContent;
     const response = await fetch(file);
     if (!response.ok) throw new Error(`${file}: HTTP ${response.status}`);
-    return response.text();
+    return asWrittenHere(await response.text());
   }
   async function textOf(id) {
     return stored(`xo-lisp.text.${id}`) ?? original(id);
